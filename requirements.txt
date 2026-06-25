@@ -1,0 +1,27 @@
+# ia generativa
+google-genai
+openai==2.8.0
+
+# servidor web e comunicação
+Flask
+flask-socketio
+flask-cors
+eventlet
+fastapi
+uvicorn
+python-multipart
+
+# utilidades gerais
+requests
+python-dotenv
+
+# manipulação de banco de dados
+psycopg2-binary
+
+# OCR e manipulação de imagens/arquivos
+Pillow
+pytesseract
+opencv-python
+PyMuPDF
+python-docx
+pytesseract
