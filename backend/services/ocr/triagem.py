@@ -1,26 +1,54 @@
 import re 
 from services.ocr.leitor_pdf import extrair_imagens
+import unicodedata
+
+def higienizar_texto(texto: str) -> str: 
+    """
+    Remove caracteres invisíveis (como zero-width spaces e soft hyphens) comuns em PDFs
+    """
+    if not texto: return ""
+
+    invisiveis = ['\u200b', '\u200c', '\u200d', '\xad', '\ufeff']
+    for char in invisiveis: 
+        texto = texto.replace(char, '')
+    return texto
+
+def remover_acentos(texto: str) -> str: 
+    """
+    Remove acentos e caracteres especiais do texto
+    """
+    if not texto: return ""
+
+    return unicodedata.normalize('NFKD', texto).encode('ASCII', 'ignore').decode('utf-8')
+
 
 def triagem(texto_completo: str, caminho: str) -> dict:
     """
     Isola a seção de inglês do texto completo, divide em questões via Regex
     e mapeia as imagens locais correspondentes a cada página.
     """
-    texto_upper = texto_completo.upper()
+    if not texto_completo: 
+        return {"erro": "Nenhuma texto foi fornecido para a triagem"}
+
+    texto_base = higienizar_texto(texto_completo)
+    texto_busca = remover_acentos(texto_base.upper())
 
     # identifica e isola o início e fim da seção de inglês
-    inicio_ingles = re.search(r'(L[IÍ]NGUA INGLESA|INGL[EÊ]S|ENGLISH|L[IÍ]NGUA ESTRANGEIRA)', texto_upper)
+    inicio_ingles = re.search(r'(LINGUA INGLESA|INGLES|ENGLISH|LINGUA ESTRANGEIRA)', texto_busca)
+
     if not inicio_ingles: 
+        print("DEBUG: ", repr(texto_busca[:200]))
         return {"erro": "Matéria de Inglês não encontrada no PDF."}
     
     corte_inicial = inicio_ingles.start()
-    fim_ingles = re.search(r'\n--- PÁGINA.*?\n(MATEMÁTICA|PORTUGUÊS|RACIOCÍNIO LÓGICO|CONHECIMENTOS ESPECÍFICOS)', texto_upper[corte_inicial:])
+
+    fim_ingles = re.search(r'\n--- PAGINA.*?\n(MATEMATICA|PORTUGUES|RACIOCINIO LOGICO|CONHECIMENTOS ESPECIFICOS)', texto_busca[corte_inicial:])
     corte_final = (corte_inicial + fim_ingles.start()) if fim_ingles else len(texto_completo)
 
-    texto_isolado = texto_completo[corte_inicial:corte_final]
+    texto_isolado = texto_base[corte_inicial:corte_final]
 
     # mapeia os índices de caracteres para descobrir o número real da página
-    mapa_paginas = [(m.start(), int(m.group(1))) for m in re.finditer(r'--- PÁGINA (\d+) ---', texto_completo)]
+    mapa_paginas = [(m.start(), int(m.group(1))) for m in re.finditer(r'--- PÁGINA (\d+) ---', texto_busca)]
 
     def descobrir_pagina(posica_absoluta): 
         pag_atual = 1
@@ -32,7 +60,7 @@ def triagem(texto_completo: str, caminho: str) -> dict:
         return pag_atual - 1  # retorna index baseado em 0 para o PyMuPDF
 
     # regex robusto para capturar numerações no início da linha (com ou sem recuo)
-    padrao_questao = re.compile(r'\b(?:Quest[ãa]o\s*)?(\d+)[\.\-\)]\s*', re.IGNORECASE)
+    padrao_questao = re.compile(r'^\s*(?:#+\s*)?(?:\*\*)?(?:Quest[ãa]o\s*)?(\d+)\s*[\.\-\)\]:–—]*\s*(?:\*\*)?', re.IGNORECASE | re.MULTILINE)
     matches = list(padrao_questao.finditer(texto_isolado))
 
     questoes = []
@@ -46,7 +74,7 @@ def triagem(texto_completo: str, caminho: str) -> dict:
         enunciado_completo = texto_isolado[inicio_q:fim_q].strip()
 
         # define se é objetiva procurando alternativas no início das linhas
-        if re.search(r'\b[A-Ea-e][\.\-\)]\s+', enunciado_completo):
+        if re.search(r'^\s*(?:\*\s*)?[A-Ea-e][\.\-\)]\s+', enunciado_completo, re.MULTILINE):
             tipo = "objetiva"
         else: 
             tipo = "discursiva"

@@ -1,0 +1,54 @@
+.status-bar {
+  background: #EEEDFE;
+  border-radius: 8px;
+  padding: 10px 14px;
+  border: 1px solid #CECBF6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.status-indicator {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1D9E75;
+  flex-shrink: 0;
+}
+
+.status-message {
+  font-size: 12px;
+  color: #534AB7;
+  min-height: 18px;
+}
+
+.status-message strong {
+  color: #3C3489;
+}
+
+.result-body {
+  padding: 20px 24px;
+}
+
+.action-buttons {
+  display: flex;
+  gap: 10px;
+}
+
+.ai-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #7F77DD;
+}
+
+.ai-status strong {
+  color: #3C3489;
+}
+
+.footer-actions {
+  display: flex;
+  gap: 4px;
+}

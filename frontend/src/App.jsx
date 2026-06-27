@@ -1,6 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.js';
-import './App.css';
+
+import './styles/base.css';
+import './styles/header.css';
+import './styles/steps.css';
+import './styles/card.css';
+import './styles/upload.css';
+import './styles/preview.css';
+import './styles/select.css';
+import './styles/status.css';
+import './styles/buttons.css';
+import './styles/animations.css';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc =
   'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
@@ -11,7 +21,13 @@ const mensagens_processamento = [
   'Aplicando regras gramaticais...',
   'Eliminando alternativas incorretas...',
   'Consolidando o gabarito final...',
-]
+];
+
+const niveis_explicacao = [
+  { value: 'resumido', label: 'Resumido' },
+  { value: 'padrao',   label: 'Padrão'   },
+  { value: 'detalhado', label: 'Detalhado' },
+];
 
 function useArquivoPDF() {
   const [arquivo, setArquivo] = useState(null);
@@ -21,7 +37,6 @@ function useArquivoPDF() {
 
   useEffect(() => {
     if (!arquivo) return;
-
     const renderizar = async () => {
       try {
         const arrayBuffer = await arquivo.arrayBuffer();
@@ -31,8 +46,7 @@ function useArquivoPDF() {
 
         const pagina = await pdf.getPage(1);
         const viewport = pagina.getViewport({ scale: 1 });
-        const escala = 200 / viewport.width;
-        const vp = pagina.getViewport({ scale: escala });
+        const vp = pagina.getViewport({ scale: 200 / viewport.width });
 
         const canvas = canvasRef.current;
         if (!canvas) return;
@@ -44,7 +58,6 @@ function useArquivoPDF() {
         setFormatoDoc('Erro ao processar');
       }
     };
-
     renderizar();
   }, [arquivo]);
 
@@ -58,21 +71,17 @@ function useArquivoPDF() {
 }
 
 function useMensagensProcessamento(ativo) {
-  const [indice, setIndice] = useState(0); 
-  
+  const [indice, setIndice] = useState(0);
+
   useEffect(() => {
-    if (!ativo) {
-      setIndice(0); 
-      return;
-    }
+    if (!ativo) { setIndice(0); return; }
     const intervalo = setInterval(() => {
       setIndice((i) => (i + 1) % mensagens_processamento.length);
     }, 2600);
     return () => clearInterval(intervalo);
   }, [ativo]);
 
-  return mensagens_processamento[indice]
-
+  return mensagens_processamento[indice];
 }
 
 export default function App() {
@@ -80,15 +89,26 @@ export default function App() {
   const [carregando, setCarregando] = useState(false);
   const [numQuestoes, setNumQuestoes] = useState(null);
   const [dragOver, setDragOver] = useState(false);
-  const [dadosIA, setDadosIA] = useState(null); 
-  
+  const [dadosIA, setDadosIA] = useState(null);
+  const [paginaAtiva, setPaginaAtiva] = useState(1);
+  const [nivelExplicacao, setNivelExplicacao] = useState('padrao');
+  const [explicacaoAberta, setExplicacaoAberta] = useState(false);
+  const explicacaoRef = useRef(null);
   const fileInputRef = useRef(null);
 
   const { arquivo, setArquivo, numPaginas, formatoDoc, setFormatoDoc, canvasRef, limpar } =
     useArquivoPDF();
-  
-  const mensagemProcessamento = useMensagensProcessamento(carregando)
 
+  useEffect(() => {
+    const fecharAoClicarFora = (e) => {
+      if (explicacaoRef.current && !explicacaoRef.current.contains(e.target))
+        setExplicacaoAberta(false);
+    };
+    document.addEventListener('mousedown', fecharAoClicarFora);
+    return () => document.removeEventListener('mousedown', fecharAoClicarFora);
+  }, []);
+
+  const mensagemProcessamento = useMensagensProcessamento(carregando);
   const arquivoEnviado = passo >= 2;
 
   const processarArquivo = (file) => {
@@ -97,17 +117,8 @@ export default function App() {
       return;
     }
     setArquivo(file);
+    setPaginaAtiva(1);
     setPasso(2);
-  };
-
-  const aoSelecionarArquivo = (e) => {
-    processarArquivo(e.target.files[0]);
-  };
-
-  const aoDrop = (e) => {
-    e.preventDefault();
-    setDragOver(false);
-    processarArquivo(e.dataTransfer.files[0]);
   };
 
   const trocarArquivo = () => {
@@ -115,22 +126,19 @@ export default function App() {
     limpar();
     setNumQuestoes(null);
     setDadosIA(null);
+    setPaginaAtiva(1);
     setPasso(1);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const resetar = () => {
-    trocarArquivo();
-  };
-
   const gerarGabarito = async () => {
     if (!arquivo || carregando) return;
-
     setCarregando(true);
     setFormatoDoc('Processando IA...');
 
     const formData = new FormData();
     formData.append('file', arquivo);
+    formData.append('nivel_explicacao', nivelExplicacao);
 
     try {
       const resposta = await fetch('http://localhost:8000/processar', {
@@ -140,20 +148,16 @@ export default function App() {
 
       if (resposta.ok) {
         const dados = await resposta.json();
-      
-        console.log("O que veio do python?", dados); 
+        console.log('O que veio do python?', dados);
 
-        if (dados && dados.questoes_detectadas) {
+        if (dados?.questoes_detectadas) {
           setNumQuestoes(dados.questoes_detectadas ?? '—');
           setFormatoDoc(dados.formato_detectado ?? 'A4');
-          
-          // SALVANDO O JSON NO ESTADO NOVO:
           setDadosIA(dados);
-          
           setPasso(3);
         } else {
-          alert("O python respondeu, mas esqueceu de mandar os dados da IA!");
-          setFormatoDoc("Erro de dados nulos");
+          alert('O python respondeu, mas esqueceu de mandar os dados da IA!');
+          setFormatoDoc('Erro de dados nulos');
         }
       } else {
         alert(`Erro no servidor da IA. Status: ${resposta.status}`);
@@ -168,21 +172,19 @@ export default function App() {
     }
   };
 
-  // pega o JSON salvo no estado e envia para o Python gerar o Word
   const baixarGabaritoWord = async () => {
     if (!dadosIA) return;
-    
     try {
-      const gabaritoFormatado = dadosIA.gabarito_final.map(questao => ({
+      const gabaritoFormatado = dadosIA.gabarito_final.map((questao) => ({
         numero_prova: questao.numero_prova || questao.numero_na_prova,
-        tipo: questao.tipo || "objetiva", 
-        resposta_ia: questao.resposta_ia
+        tipo: questao.tipo || 'objetiva',
+        resposta_ia: questao.resposta_ia,
       }));
 
       const resposta = await fetch('http://127.0.0.1:8000/baixar-gabarito', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gabarito_final: gabaritoFormatado }) 
+        body: JSON.stringify({ gabarito_final: gabaritoFormatado }),
       });
 
       if (!resposta.ok) throw new Error(`Erro: ${resposta.status}`);
@@ -191,12 +193,11 @@ export default function App() {
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', 'GabaritoProva.docx'); 
+      link.setAttribute('download', 'GabaritoProva.docx');
       document.body.appendChild(link);
       link.click();
       link.parentNode.removeChild(link);
       window.URL.revokeObjectURL(url);
-
     } catch (err) {
       console.error('Erro ao baixar Word:', err);
       alert('Não foi possível gerar o arquivo Word.');
@@ -210,73 +211,73 @@ export default function App() {
           <div className="logo-icon">G</div>
           <span className="logo-text">Gabarito AI</span>
         </div>
-        <button className="btn-new-project" onClick={resetar}>
+        <button className="btn-new-project" onClick={trocarArquivo}>
           + Novo projeto
         </button>
       </header>
 
       <main className="main-content">
 
-        {/* Passo 1 — Upload */}
         <section>
           <div className="step-header">
-            <div className={`step-number ${passo >= 1 ? 'active' : ''}`}>1</div>
+            <div className="step-number active">1</div>
             <span className="step-title">Subir PDF da prova</span>
           </div>
 
-          {!arquivoEnviado ? (<div className="card">
-            <div className="card-header">
-              <div>
-                <p className="card-title">Enviar arquivo</p>
-                <p className="card-subtitle">Arraste ou selecione um PDF para processar</p>
+          {!arquivoEnviado ? (
+            <div className="card">
+              <div className="card-header">
+                <div>
+                  <p className="card-title">Enviar arquivo</p>
+                  <p className="card-subtitle">Arraste ou selecione um PDF para processar</p>
+                </div>
+                <span className="badge-info">PDF · máx. 50 MB</span>
               </div>
-              <span className="badge-info">PDF · máx. 50 MB</span>
+              <label htmlFor="file-upload" style={{ display: 'block', cursor: 'pointer' }}>
+                <div
+                  className={`upload-area${dragOver ? ' drag-over' : ''}`}
+                  onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={(e) => { e.preventDefault(); setDragOver(false); processarArquivo(e.dataTransfer.files[0]); }}
+                >
+                  <div className="upload-icon">☁</div>
+                  <p className="upload-title">Arraste seu PDF aqui</p>
+                  <p className="upload-subtitle">ou clique para selecionar</p>
+                </div>
+              </label>
+              <input
+                ref={fileInputRef}
+                type="file"
+                id="file-upload"
+                accept=".pdf"
+                style={{ display: 'none' }}
+                onChange={(e) => processarArquivo(e.target.files[0])}
+              />
             </div>
-            <label htmlFor="file-upload" style={{ display: 'block', cursor: 'pointer' }}>
-              <div
-                className={`upload-area ${dragOver ? 'drag-over' : ''}`}
-                onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-                onDragLeave={() => setDragOver(false)}
-                onDrop={aoDrop}
-              >
-                <div className="upload-icon">☁</div>
-                <p className="upload-title">Arraste seu PDF aqui</p>
-                <p className="upload-subtitle">ou clique para selecionar</p>
-              </div>
-            </label>
-            <input
-              ref={fileInputRef}
-              type="file"
-              id="file-upload"
-              accept=".pdf"
-              style={{ display: 'none' }}
-              onChange={aoSelecionarArquivo}
-            />
-          </div>) : (
+          ) : (
             <div className="card card-collapsed">
               <div className="collapsed-row">
                 <div className="collapsed-file-info">
                   <span className="collapsed-icon">✓</span>
-                  <span className='collapsed-filename'>{arquivo?.name}</span>
+                  <span className="collapsed-filename">{arquivo?.name}</span>
                 </div>
-                <button 
+                <button
                   className="btn-link"
                   onClick={trocarArquivo}
                   disabled={carregando}
-                  title={carregando ? 'Aguarde o processamento terminar' : 'Selecione outro arquivo' }
+                  title={carregando ? 'Aguarde o processamento terminar' : 'Selecione outro arquivo'}
                 >
-                 ⇄ Trocar arquivo
+                  ⇄ Trocar arquivo
                 </button>
               </div>
             </div>
           )}
         </section>
 
-        {/* Passo 2 — Preview */}
         {passo >= 2 && (
           <section>
             <div className="step-header">
-              <div className={`step-number ${passo >= 2 ? 'active' : ''}`}>2</div>
+              <div className="step-number active">2</div>
               <span className="step-title">Pré-visualização da prova</span>
             </div>
             <div className="card">
@@ -291,15 +292,15 @@ export default function App() {
               <div className="preview-layout">
                 <div className="document-preview">
                   <p className="section-label">Visualização do conteúdo</p>
-                    <div className="canvas-wrapper">
-                      <canvas
+                  <div className="canvas-wrapper">
+                    <canvas
                       ref={canvasRef}
                       className="document-mockup"
                       style={{ width: '100%', maxWidth: '200px', display: 'block' }}
                     />
-                    { carregando && (
+                    {carregando && (
                       <div className="canvas-overlay">
-                        <div className="spinner"/>
+                        <div className="spinner" />
                       </div>
                     )}
                   </div>
@@ -307,9 +308,19 @@ export default function App() {
                     <p className="section-label" style={{ margin: '8px 0' }}>Páginas detectadas</p>
                     <div className="page-thumbnails">
                       {typeof numPaginas === 'number' &&
-                        Array.from({ length: Math.min(numPaginas, 8) }, (_, i) => (
-                          <div key={i} className="thumbnail">{i + 1}</div>
-                        ))}
+                        Array.from({ length: Math.min(numPaginas, 8) }, (_, i) => {
+                          const numero = i + 1;
+                          return (
+                            <button
+                              key={numero}
+                              className={`thumbnail-column${paginaAtiva === numero ? ' active' : ''}`}
+                              onClick={() => setPaginaAtiva(numero)}
+                            >
+                              <span className="thumbnail">{numero}</span>
+                              <span className="thumbnail-label">página {numero}</span>
+                            </button>
+                          );
+                        })}
                       {typeof numPaginas === 'number' && numPaginas > 8 && (
                         <span className="thumbnail-more">+{numPaginas - 8}</span>
                       )}
@@ -329,7 +340,7 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="metadata-grid metadata-grid-2">
+                  <div className="metadata-grid">
                     <div className="metadata-item">
                       <p className="metadata-label">Páginas</p>
                       <p className="metadata-value">{numPaginas ?? '—'}</p>
@@ -339,6 +350,35 @@ export default function App() {
                       <p className="metadata-value">
                         {arquivo ? (arquivo.size / (1024 * 1024)).toFixed(2) + ' MB' : '—'}
                       </p>
+                    </div>
+                  </div>
+
+                  <div className="info-box" ref={explicacaoRef}>
+                    <p className="info-box-label">Nível de explicação</p>
+                    <div className="custom-select">
+                      <button
+                        type="button"
+                        className="custom-select-trigger"
+                        onClick={() => setExplicacaoAberta((a) => !a)}
+                        disabled={carregando}
+                      >
+                        <span>{niveis_explicacao.find((n) => n.value === nivelExplicacao)?.label}</span>
+                        <span className={`custom-select-arrow${explicacaoAberta ? ' open' : ''}`}>▾</span>
+                      </button>
+                      {explicacaoAberta && (
+                        <div className="custom-select-menu">
+                          {niveis_explicacao.map((nivel) => (
+                            <button
+                              key={nivel.value}
+                              type="button"
+                              className={`custom-select-option${nivel.value === nivelExplicacao ? ' selected' : ''}`}
+                              onClick={() => { setNivelExplicacao(nivel.value); setExplicacaoAberta(false); }}
+                            >
+                              {nivel.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -362,16 +402,12 @@ export default function App() {
                   >
                     {carregando ? 'Analisando arquivo...' : 'Gerar Gabarito com IA'}
                   </button>
-                  <button className="btn-swap-file" onClick={trocarArquivo}>
-                    ⇄ Trocar arquivo
-                  </button>
                 </div>
               </div>
             </div>
           </section>
         )}
 
-        {/* Passo 3 — Resultado */}
         {passo >= 3 && (
           <section>
             <div className="step-header">
@@ -388,13 +424,10 @@ export default function App() {
               </div>
               <div className="result-body">
                 <div className="action-buttons">
-                  
-                  {/* BOTÃO ATUALIZADO: Chama a função que envia o POST pro FastAPI */}
                   <button className="btn-download" onClick={baixarGabaritoWord}>
                     Baixar gabarito (.docx)
                   </button>
-                  
-                  <button className="btn-redo" onClick={resetar}>Refazer</button>
+                  <button className="btn-redo" onClick={trocarArquivo}>Refazer</button>
                 </div>
               </div>
               <div className="card-footer">
@@ -403,7 +436,7 @@ export default function App() {
                   <span>IA: <strong>Concluído</strong></span>
                 </div>
                 <div className="footer-actions">
-                  <button className="btn-ghost" onClick={resetar}>🗑️ Limpar projeto</button>
+                  <button className="btn-ghost" onClick={trocarArquivo}>🗑️ Limpar projeto</button>
                   <button className="btn-ghost">⏱️ Ver histórico</button>
                 </div>
               </div>

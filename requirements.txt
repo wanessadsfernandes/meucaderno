@@ -25,3 +25,4 @@ opencv-python
 PyMuPDF
 python-docx
 pytesseract
+pymupdf4llm

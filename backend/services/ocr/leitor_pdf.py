@@ -1,6 +1,7 @@
 import fitz 
 import io 
 
+import pymupdf4llm
 import pytesseract
 from PIL import Image
 import os 
@@ -13,7 +14,7 @@ def ler_pagina(pagina_fitz) -> str:
     """
 
     # aplica um zoo na pagina para melhorar a resolução do OCR
-    matriz = fitz.Matrix(2, 2)
+    matriz = fitz.Matrix(3, 3)
     px = pagina_fitz.get_pixmap(matrix=matriz)
 
     img = Image.open(io.BytesIO(px.tobytes("png")))
@@ -30,14 +31,16 @@ def extrair_texto(conteudo_bytes: bytes) -> dict:
     texto_total = ""
     paginas_vazias = 0
 
-    for index, pagina in enumerate(doc):
-        numero_pagina = index + 1
-        texto_pagina = pagina.get_text("text").strip()
+    dados_pagina = pymupdf4llm.to_markdown(doc, page_chunks=True)
 
-        if not texto_pagina: 
+    for index, pagina in enumerate(dados_pagina):
+        numero_pagina = index + 1
+        texto_pagina = pagina.get("text", "").strip()
+
+        if len(texto_pagina) < 100: 
             paginas_vazias += 1
             print(f"Lendo página {numero_pagina} via OCR (escaneando)...")
-            texto_pagina = ler_pagina(pagina)
+            texto_pagina = ler_pagina(doc[index])
 
         paginas_texto[numero_pagina] = texto_pagina
         texto_total += f"\n--- PÁGINA {numero_pagina} ---\n{texto_pagina}\n"
