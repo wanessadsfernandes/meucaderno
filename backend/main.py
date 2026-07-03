@@ -2,11 +2,12 @@ import sys
 import os 
 import io 
 
-from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse 
 
 from docx import Document
+from data.database import iniciar_banco, salvar_prova
 from services.ocr.leitor_pdf import extrair_texto
 from services.ocr.triagem import triagem
 from services.chat import analisar_questao
@@ -17,6 +18,7 @@ from pydantic import BaseModel
 from typing import List, Union
 
 app = FastAPI()
+iniciar_banco()
 
 app.add_middleware(
     CORSMiddleware, 
@@ -38,7 +40,11 @@ def ler_raiz():
     return {"mensagem": "Servidor do Gabarito IA está online!"}
 
 @app.post("/processar")
-async def processar_pdf(file: UploadFile = File(...)): 
+async def processar_pdf(
+    file: UploadFile = File(...),
+    nivel_explicacao: str = Form("padrao")
+    ): 
+    
     if file.content_type != "application/pdf": 
         raise HTTPException(status_code=400, detail="O arquivo deve ser um PDF.")
 
@@ -70,7 +76,11 @@ async def processar_pdf(file: UploadFile = File(...)):
 
         for questao in questoes: 
             print(f"Corrigindo questão {questao['numero_prova']} ({questao['tipo']})...")
-            resultado = analisar_questao(questao['enunciado_completo'], questao.get('caminhos_imagens_locais', []))
+            resultado = analisar_questao(
+                questao['enunciado_completo'], 
+                questao.get('caminhos_imagens_locais', []),
+                nivel_explicacao=nivel_explicacao
+                )
 
             gabarito.append({
                 "numero_prova": questao['numero_prova'],
@@ -85,6 +95,8 @@ async def processar_pdf(file: UploadFile = File(...)):
             "formato_detectado": "Prova com seção de inglês claramente identificada",
             "gabarito_final": gabarito
         }
+
+        salvar_prova(usuario_id, file.filename, resposta_ia)
 
         return resposta_ia
     
@@ -133,3 +145,26 @@ async def baixar_gabarito(payload: GabaritoPayload):
         media_type='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
         headers={'Content-Disposition': 'attachment; filename="gabarito_comentado.docx"'}
     )
+
+@app.get("/historico/{usuario_id}")
+async def obter_historico(usuario_id: str): 
+    import sqlite3
+    import json 
+
+    conn = sqlite3.connect("historico.db")
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT id, nome_arquivo, gabarito_json, data_criacao FROM provas WHERE usuario_id = ?", (usuario_id,))
+    registros = cursor.fetchall()
+    conn.close()
+
+    historico = []
+    for reg in registros: 
+        historico.append({
+            "id_banco": reg[0], 
+            "nome_arquivo": reg[1], 
+            "gabarito": json.loads(reg[2]), 
+            "data": reg[3]
+        })
+    
+        return{"historico": historico}

@@ -204,6 +204,12 @@ export default function App() {
     setFormatoDoc('Processando IA...');
     const inicio = Date.now();
 
+    let usuarioId = localStorage.getItem('usuario_id');
+    if (!usuarioId) {
+      usuarioId = crypto.randomUUID();
+      localStorage.setItem('usuario_id', usuarioId);
+    }
+
     const formData = new FormData();
     formData.append('file', arquivo);
     formData.append('nivel_explicacao', nivelExplicacao);
@@ -271,6 +277,29 @@ export default function App() {
     } catch (err) {
       console.error('Erro ao baixar Word:', err);
       mostrarToast('Não foi possível gerar o arquivo Word.');
+    }
+  };
+
+  const buscarHistorico = async () => {
+    const usuarioId = localStorage.getItem('usuario_id');
+    if (!usuarioId) {
+      mostrarToast('Você ainda não gerou nenhum gabarito nesse dispositivo.');
+      return;
+    }
+
+    try {
+      const resposta = await fetch(`http://localhost:8000/historico/${usuarioId}`);
+
+      if (!resposta.ok) {
+        const dados = await resposta.json();
+        console.log('Histórico recebido do Python:', dados.historico);
+
+      } else {
+        mostrarToast(`Erro ao buscar histórico no servidor. Status: ${resposta.status}`);
+      }
+    } catch (err) {
+      console.error('Erro de conexão ao buscar histórico:', err);
+      mostrarToast('Não foi possível conectar. O servidor Python está ligado?');
     }
   };
 

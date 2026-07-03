@@ -5,7 +5,13 @@ from google import genai
 from google.genai import types
 import services.client as config
 
-def analisar_questao(texto_questao: str, caminhos_imagens: list = None):
+def analisar_questao(texto_questao: str, caminhos_imagens: list = None, nivel_explicacao: str = "padrao") -> dict:
+    """
+    Função responsável por analisar uma questão, utilizando o modelo Gemini do Google.
+    A resposta é gerada de acordo com o nível de detalhamento solicitado pelo usuário, que pode ser "básico", "intermediário" ou "avançado".
+    A função retorna um dicionário contendo a alternativa correta e a explicação.
+    """
+    
     max_tentativa = 3
 
     if caminhos_imagens is None: 
@@ -14,12 +20,38 @@ def analisar_questao(texto_questao: str, caminhos_imagens: list = None):
     arquivos_gemini = []
 
     try:
+        # upload de imagens quando é solicitado em uma questão 
         for caminho in caminhos_imagens:
             if os.path.exists(caminho):
                 print(f"Subindo imagem de apoio para a IA: {caminho}")
                 arquivo_gemini = config.client.files.upload(file=caminho)
                 arquivos_gemini.append(arquivo_gemini)
 
+        # explicacão resumida 
+        if nivel_explicacao == "resumido": 
+            prompt_resumido = f"""
+            Resolva a questão abaixo de forma ultra-rápida e objetiva, sem explicações detalhadas. Apenas indique a alternativa correta e uma breve justificativa de 1-2 linhas.
+            Retorne UM ÚNICO OBJETO JSON com as chaves: 
+            {{
+                "alternativa_correta": "(Apenas a letra, ex: "A")",
+                "resolucao_detalhada": "(Explicação clara e objetiva do porquê a resposta correta está certa — direta para questões simples, mais desenvolvida apenas se a questão exigir)",
+                "justificativa_base_teorica": "(O conceito gramatical envolvido, citado de forma natural — sem forçar terminologia técnica quando não necessário)",
+                "analise_incorretas": "(Texto curto explicando por que as outras alternativas estão erradas)"
+            }}
+            QUESTÃO:
+            {texto_questao}
+            """
+            resultado_json = chamar_gemini(conteudo=[prompt_resumido], max_tentativa=max_tentativa, exige_json=True)
+            if resultado_json.startswith("Erro: "): return resultado_json
+
+            try: 
+                return json.loads(resultado_json)
+            except json.JSONDecodeError as e: 
+                print(f"Erro ao decodificar o JSON gerado: {str(e)}. Resposta bruta: {resultado_json}")
+                return "Desculpe, ocorreu um erro ao processar a resposta da questão. Por favor, tente novamente mais tarde."
+        
+        # fluxo para gabaritos padrão ou detalhado 
+        # análise e Raciocínio do contexto da questão, sem analisar as alternativas
         prompt_raciocinio = f"""
             Você é um especialista em língua inglesa, com domínio das referências:
             - Essential Grammar in Use (Murphy)
@@ -42,6 +74,7 @@ def analisar_questao(texto_questao: str, caminhos_imagens: list = None):
         raciocinio = chamar_gemini(prompt_raciocinio, max_tentativa)
         if raciocinio.startswith("Erro: "): return raciocinio 
 
+        # recebe as questoes e a resolução anterior. cruza a resolução com as opções e elimina as incorretas, justificando o pq 
         prompt_eliminacao = f"""
             Com base no seguinte raciocínio:
             {raciocinio}
@@ -60,19 +93,27 @@ def analisar_questao(texto_questao: str, caminhos_imagens: list = None):
         analise_alternativas = chamar_gemini(prompt_eliminacao, max_tentativa)
         if analise_alternativas.startswith("Erro: "): return analise_alternativas 
 
+        instrucao_nivel = "Corte qualquer trecho redundante, repetitivo ou desproporcionalmente técnico em relação à dificuldade real da questão."
         
+        if nivel_explicacao == "detalhado": 
+            instrucao_nivel = "Gere uma resolução rica em detalhes. Explique minuciosamente a teoria gramatical e ofereça uma análise profunda para cada alternativa incorreta."
+
+        # estruturação do gabarito (JSON) unindo os dois prompts anteriores
         prompt_json = f"""
             Abaixo está a análise de uma questão de inglês:
             {analise_alternativas}
 
             Revise o conteúdo e consolide em um JSON didático e CONCISO. Corte qualquer trecho redundante, repetitivo ou desproporcionalmente técnico em relação à dificuldade real da questão.
 
-            Retorne UM ÚNICO OBJETO JSON com as chaves:
-            - "alternativa_correta": (Apenas a letra, ex: "A")
-            - "resolucao_detalhada": (Explicação clara e objetiva do porquê a resposta correta está certa — direta para questões simples, mais desenvolvida apenas se a questão exigir)
-            - "justificativa_base_teorica": (O conceito gramatical envolvido, citado de forma natural — sem forçar terminologia técnica quando não necessário)
-            - "analise_incorretas": (Texto curto explicando por que as outras alternativas estão erradas)
+            DIRETRIZ DE PROFUNDIDADE: {instrucao_nivel}
 
+            Retorne UM ÚNICO OBJETO JSON com as chaves:
+            {{
+                "alternativa_correta": (Apenas a letra, ex: "A"),
+                "resolucao_detalhada": (Explicação clara e objetiva do porquê a resposta correta está certa — direta para questões simples, mais desenvolvida apenas se a questão exigir),
+                "justificativa_base_teorica": (O conceito gramatical envolvido, citado de forma natural — sem forçar terminologia técnica quando não necessário),
+                "analise_incorretas": (Texto curto explicando por que as outras alternativas estão erradas)
+            }}
             Garanta que o JSON seja válido e que a linguagem seja acessível ao nível da questão (evite explicações de nível acadêmico para questões básicas).
         """
         resultado_json = chamar_gemini(
@@ -139,8 +180,3 @@ def chamar_gemini(conteudo: list, max_tentativa: int, exige_json: bool = False):
         
     return "O sistema está enfrentando um alto volume de solicitações. Por favor, tente novamente mais tarde."
             
-'''
-prompt 1: Análise e Raciocínio do contexto da questão, sem analisar as alternativas
-prompt 2: Recebe as questoes e a resolução anterior. Cruza a resolução com as opções e elimina as incorretas, justificando o pq 
-prompt 3: Estruturação do gabarito (JSON) unindo os dois prompts anteriores
-'''
