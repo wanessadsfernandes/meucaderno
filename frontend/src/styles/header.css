@@ -6,6 +6,12 @@
   align-items: center;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .logo-container {
   display: flex;
   align-items: center;
@@ -31,4 +37,30 @@
   font-weight: 500;
   color: #EEEDFE;
   letter-spacing: -0.3px;
+}
+
+.btn-historico {
+  font-family: 'DM Sans', sans-serif;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(238, 237, 254, 0.12);
+  border: 1.5px solid rgba(238, 237, 254, 0.35);
+  color: #EEEDFE;
+  font-size: 14px;
+  font-weight: 500;
+  padding: 8px 16px;
+  border-radius: 20px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.btn-historico:hover:not(:disabled) {
+  background: rgba(238, 237, 254, 0.2);
+  border-color: rgba(238, 237, 254, 0.5);
+}
+
+.btn-historico:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }

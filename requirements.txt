@@ -26,3 +26,5 @@ PyMuPDF
 python-docx
 pytesseract
 pymupdf4llm
+
+lucide-react

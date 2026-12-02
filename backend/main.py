@@ -42,7 +42,8 @@ def ler_raiz():
 @app.post("/processar")
 async def processar_pdf(
     file: UploadFile = File(...),
-    nivel_explicacao: str = Form("padrao")
+    nivel_explicacao: str = Form("padrao"),
+    usuario_id: str = Form(...)
     ): 
     
     if file.content_type != "application/pdf": 
@@ -96,7 +97,7 @@ async def processar_pdf(
             "gabarito_final": gabarito
         }
 
-        salvar_prova(usuario_id, file.filename, resposta_ia)
+        salvar_prova(usuario_id, file.filename, resposta_ia, nivel_explicacao)
 
         return resposta_ia
     
@@ -154,7 +155,7 @@ async def obter_historico(usuario_id: str):
     conn = sqlite3.connect("historico.db")
     cursor = conn.cursor()
 
-    cursor.execute("SELECT id, nome_arquivo, gabarito_json, data_criacao FROM provas WHERE usuario_id = ?", (usuario_id,))
+    cursor.execute("SELECT id, nome_arquivo, gabarito_json, nivel_explicacao, data_criacao FROM provas WHERE usuario_id = ?", (usuario_id,))
     registros = cursor.fetchall()
     conn.close()
 
@@ -164,7 +165,8 @@ async def obter_historico(usuario_id: str):
             "id_banco": reg[0], 
             "nome_arquivo": reg[1], 
             "gabarito": json.loads(reg[2]), 
-            "data": reg[3]
+            "nivel_explicacao": reg[3],
+            "data": reg[4]
         })
     
-        return{"historico": historico}
+    return {"historico": historico}
