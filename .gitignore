@@ -1,10 +1,12 @@
-# Caches do Python
-__pycache__/
-*.pyc
-
 # Chaves de API e variáveis de ambiente (MUITO IMPORTANTE)
-API_KEY.py
 .env
 
-# Imagens temporárias do OCR
-backend/backend/services/ocr/imagens_temporarias/*
+# Executável do Go (gerado pelo iniciar.bat)
+/meu-caderno.exe
+
+# Banco de dados local com o seu progresso
+/estudos.db*
+
+# Frontend
+node_modules/
+frontend/dist/
