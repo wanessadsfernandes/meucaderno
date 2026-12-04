@@ -1,229 +1,252 @@
-import React, { useState, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeft, BookOpen, ChartColumn, CircleAlert, List, Menu, MessageCircle, X } from 'lucide-react'
+import { api } from './api'
+import Conteudos from './components/Conteudos'
+import Inicio from './components/Inicio'
+import Sessao from './components/Sessao'
+import Aula from './components/Aula'
+import Trilha from './components/Trilha'
+import Material from './components/Material'
+import Fim from './components/Fim'
+import Desempenho from './components/Desempenho'
+import Chat from './components/Chat'
+import { Contador, Ilus } from './components/Pecas'
 
-// CSS
-import './styles/base.css';
-import './styles/header.css';
-import './styles/steps.css';
-import './styles/card.css';
-import './styles/upload.css';
-import './styles/preview.css';
-import './styles/select.css';
-import './styles/status.css';
-import './styles/buttons.css';
-import './styles/animations.css';
-import './styles/sidebar.css';
-import './styles/toast.css'
-
-// Hooks
-import { useArquivoPDF } from './hooks/useArquivoPDF';
-import { useMensagensProcessamento } from './hooks/useMensagensProcessamento';
-import { getUsuarioId } from './utils/usuario';
-
-// Components
-import Header from './components/header';
-import Toast from './components/toast';
-import StepUpload from './components/stepUpload';
-import StepPreview from './components/stepPreview';
-import StepResult from './components/stepResult';
-import HistoricoSidebar from './components/historicoSidebar';
+const hojePorExtenso = () =>
+  new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
 export default function App() {
-  const [passo, setPasso] = useState(1);
-  const [carregando, setCarregando] = useState(false);
-  const [numQuestoes, setNumQuestoes] = useState(null);
-  const [dragOver, setDragOver] = useState(false);
-  const [dadosIA, setDadosIA] = useState(null);
-  const [paginaAtiva, setPaginaAtiva] = useState(1);
-  const [nivelExplicacao, setNivelExplicacao] = useState('padrao');
-  const [explicacaoAberta, setExplicacaoAberta] = useState(false);
-  const [previewColapsada, setPreviewColapsada] = useState(false);
-  const [tempoGeracao, setTempoGeracao] = useState(null);
-  const [toast, setToast] = useState(null);
-  const [usuarioId] = useState(getUsuarioId());
-  const [historicoAberto, setHistoricoAberto] = useState(false);
+  const [estado, setEstado] = useState(null)
+  const [vista, setVista] = useState('hoje') // hoje | desempenho
+  const [tela, setTela] = useState({ tipo: 'inicio' })
+  const [painel, setPainel] = useState('centro') // celular: conteudos | centro | chat
+  const [gaveta, setGaveta] = useState(false) // tablet: conteúdos por cima
+  const [cardAtual, setCardAtual] = useState(null)
+  const [contagem, setContagem] = useState(null) // contador da sessão (novos + errados + revisões)
+  const [aviso, setAviso] = useState(null)
+  const [focarNovo, setFocarNovo] = useState(0)
+  const rolagem = useRef(null)
+  const chat = useRef(null)
 
-  const explicacaoRef = useRef(null);
-  const fileInputRef = useRef(null);
-
-  const { arquivo, setArquivo, numPaginas, setFormatoDoc, canvasRef, irPara, limpar } = useArquivoPDF();
-  const mensagemProcessamento = useMensagensProcessamento(carregando);
+  const carregarEstado = useCallback(async () => {
+    try {
+      setEstado(await api.estado())
+    } catch (e) {
+      setAviso(e.message)
+    }
+  }, [])
 
   useEffect(() => {
-    const fecharAoClicarFora = (e) => {
-      if (explicacaoRef.current && !explicacaoRef.current.contains(e.target)) {
-        setExplicacaoAberta(false);
-      }
-    };
-    document.addEventListener('mousedown', fecharAoClicarFora);
-    return () => document.removeEventListener('mousedown', fecharAoClicarFora);
-  }, []);
-  
-  const mostrarToast = (mensagem, tipo = 'erro') => {
-    setToast({tipo, mensagem});
-  };
+    api.estado().then(setEstado).catch((e) => setAviso(e.message))
+  }, [])
+
+  // Enquanto a IA prepara tópicos de uma trilha, relê o estado a cada 4 s.
+  const preparando = estado?.topicos?.some((t) => t.preparando) ?? false
+  useEffect(() => {
+    if (!preparando) return
+    const relogio = setInterval(carregarEstado, 4000)
+    return () => clearInterval(relogio)
+  }, [preparando, carregarEstado])
 
   useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 4000);
-    return () => clearTimeout(timer);
-  }, [toast]);
+    const fechar = (e) => { if (e.key === 'Escape') setGaveta(false) }
+    window.addEventListener('keydown', fechar)
+    return () => window.removeEventListener('keydown', fechar)
+  }, [])
 
-  const arquivoEnviado = passo >= 2;
+  const irPara = useCallback((nova) => {
+    setTela(nova)
+    setVista('hoje')
+    setPainel('centro')
+    setGaveta(false)
+    if (rolagem.current) rolagem.current.scrollTop = 0
+  }, [])
 
-  const processarArquivo = (file) => {
-    if (!file || file.type !== 'application/pdf') {
-      mostrarToast('Por favor, envie um arquivo PDF válido.');
-      return;
-    }
-    setArquivo(file);
-    setPaginaAtiva(1);
-    setPasso(2);
-  };
+  const voltarAoInicio = useCallback(() => {
+    irPara({ tipo: 'inicio' })
+    carregarEstado()
+  }, [irPara, carregarEstado])
 
-  const trocarArquivo = () => {
-    if (carregando) return;
-    limpar();
-    setNumQuestoes(null);
-    setDadosIA(null);
-    setPaginaAtiva(1);
-    setPasso(1);
-    setPreviewColapsada(false);
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const gerarGabarito = async () => {
-    if (!arquivo || carregando) return;
-    setCarregando(true);
-    setFormatoDoc('Processando IA...');
-    const inicio = Date.now();
-
-    const formData = new FormData();
-    formData.append('file', arquivo);
-    formData.append('nivel_explicacao', nivelExplicacao);
-    formData.append('usuario_id', usuarioId);
-
+  // Aulas: assunto novo, tópico novo de uma trilha ou tópico já estudado.
+  async function abrirAula(promessa, rotulo, topicoId = null) {
+    setAviso(null)
+    irPara({ tipo: 'aula', carregando: rotulo, topicoId })
     try {
-      const resposta = await fetch('http://localhost:8000/processar', {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (resposta.ok) {
-        const dados = await resposta.json();
-        if (dados?.questoes_detectadas) {
-          setNumQuestoes(dados.questoes_detectadas ?? '—');
-          setFormatoDoc(dados.formato_detectado ?? 'A4');
-          setDadosIA(dados);
-          setTempoGeracao(Math.round((Date.now() - inicio) / 1000));
-          setPreviewColapsada(true);
-          setPasso(3);
-        } else {
-          mostrarToast('O python respondeu, mas esqueceu de mandar os dados da IA!');
-          setFormatoDoc('Erro de dados nulos');
-        }
-      } else {
-        mostrarToast(`Erro no servidor da IA. Status: ${resposta.status}`);
-        setFormatoDoc('Erro');
-      }
-    } catch (err) {
-      console.error('Erro de conexão:', err);
-      mostrarToast('Não foi possível conectar. O servidor Python está ligado?');
-      setFormatoDoc('Falha na conexão');
-    } finally {
-      setCarregando(false);
+      const dados = await promessa
+      setTela((t) => (t.tipo === 'aula' && t.carregando === rotulo ? { tipo: 'aula', dados, topicoId: dados.id } : t))
+      carregarEstado()
+    } catch (e) {
+      setAviso(e.message)
+      setTela((t) => (t.tipo === 'aula' && t.carregando === rotulo ? { tipo: 'inicio' } : t))
     }
-  };
+  }
+  const aprender = (assunto) => abrirAula(api.aprender(assunto), assunto)
+  const comecarTopico = (t) => abrirAula(api.comecarTopico(t.id), t.nome, t.id)
+  const abrirTopico = (t) => abrirAula(api.topico(t.id), t.nome, t.id)
 
-  const baixarGabaritoWord = async () => {
-    if (!dadosIA) return;
-    try {
-      const gabaritoFormatado = dadosIA.gabarito_final.map((questao) => ({
-        numero_prova: questao.numero_prova || questao.numero_na_prova,
-        tipo: questao.tipo || 'objetiva',
-        resposta_ia: questao.resposta_ia,
-      }));
+  const estudar = (opcoes = {}) => { setAviso(null); irPara({ tipo: 'sessao', chave: Date.now(), ...opcoes }) }
 
-      const resposta = await fetch('http://127.0.0.1:8000/baixar-gabarito', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ gabarito_final: gabaritoFormatado }),
-      });
+  const perguntarNoChat = useCallback((texto, enviar = false) => {
+    setPainel('chat')
+    setGaveta(false)
+    chat.current?.perguntar(texto, enviar)
+  }, [])
 
-      if (!resposta.ok) throw new Error(`Erro: ${resposta.status}`);
+  // "Rever a teoria": a aula do tópico do card abre no painel da direita, sem sair do card.
+  const abrirTeoria = useCallback(() => {
+    setPainel('chat')
+    setGaveta(false)
+    chat.current?.abrirTeoria()
+  }, [])
 
-      const blob = await resposta.blob();
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.setAttribute('download', 'GabaritoProva.docx');
-      document.body.appendChild(link);
-      link.click();
-      link.parentNode.removeChild(link);
-      window.URL.revokeObjectURL(url);
-    } catch (err) {
-      console.error('Erro ao baixar Word:', err);
-      mostrarToast('Não foi possível gerar o arquivo Word.');
-    }
-  };
+  const trocarVista = (v) => {
+    setVista(v)
+    setPainel('centro')
+    if (rolagem.current) rolagem.current.scrollTop = 0
+  }
+
+  const novoAssunto = () => {
+    irPara({ tipo: 'inicio' })
+    setFocarNovo(Date.now())
+  }
+
+  const sequencia = estado?.sequencia ?? 0
+  // Toda tela ganha "Voltar", menos o início e a sessão (que tem o "Pausar").
+  const temVoltar = tela.tipo !== 'inicio' && tela.tipo !== 'sessao'
+  const topicoAberto = tela.tipo === 'aula' ? tela.topicoId : null
+  const topicoCarregando = tela.tipo === 'aula' && tela.carregando ? tela.topicoId : null
 
   return (
-    <div className="app-container">
-      <Header 
-        carregando={carregando} 
-        onTrocarArquivo={trocarArquivo} 
-        mostrarToast={mostrarToast} 
-        onAbrirHistorico={() => setHistoricoAberto(true)}
+    <div className={`app${gaveta ? ' gaveta' : ''}`} data-painel={painel}>
+      <Conteudos
+        estado={estado}
+        topicoAberto={topicoAberto}
+        topicoCarregando={topicoCarregando}
+        onAbrirTopico={abrirTopico}
+        onComecar={comecarTopico}
+        onNovo={novoAssunto}
+        onTrilha={() => irPara({ tipo: 'trilha' })}
+        onMaterial={() => irPara({ tipo: 'material' })}
       />
-      
-      <Toast toast={toast} />
+      <div className="fundo-gaveta" onClick={() => setGaveta(false)} aria-hidden="true" />
 
-      <main className="main-content">
-        <StepUpload 
-          arquivoEnviado={arquivoEnviado}
-          arquivo={arquivo}
-          dragOver={dragOver}
-          setDragOver={setDragOver}
-          processarArquivo={processarArquivo}
-          trocarArquivo={trocarArquivo}
-          carregando={carregando}
-          fileInputRef={fileInputRef}
-        />
+      <main className="painel centro">
+        <div className="barra-centro">
+          <button className="btn sec abrir-conteudos" onClick={() => setGaveta(true)} style={{ padding: '7px 12px' }}>
+            <Menu className="ic" aria-hidden="true" />Conteúdos
+          </button>
+          <div className="abas" role="tablist" aria-label="Vistas">
+            <button className="aba" role="tab" aria-selected={vista === 'hoje'} onClick={() => trocarVista('hoje')}>
+              <BookOpen className="ic" aria-hidden="true" />Estudar hoje
+            </button>
+            <button className="aba" role="tab" aria-selected={vista === 'desempenho'} onClick={() => trocarVista('desempenho')}>
+              <ChartColumn className="ic" aria-hidden="true" />Desempenho
+            </button>
+          </div>
+          <div className="dia">
+            <span className="data">{hojePorExtenso()}</span>
+            {sequencia > 0 && (
+              <span className="sequencia" title="Dias seguidos estudando">
+                <Ilus nome="vela-mini" />{sequencia} {sequencia === 1 ? 'dia seguido' : 'dias seguidos'}
+              </span>
+            )}
+          </div>
+        </div>
 
-        <StepPreview 
-          passo={passo}
-          previewColapsada={previewColapsada}
-          setPreviewColapsada={setPreviewColapsada}
-          arquivo={arquivo}
-          canvasRef={canvasRef}
-          carregando={carregando}
-          numPaginas={numPaginas}
-          paginaAtiva={paginaAtiva}
-          setPaginaAtiva={setPaginaAtiva}
-          irPara={irPara}
-          nivelExplicacao={nivelExplicacao}
-          setNivelExplicacao={setNivelExplicacao}
-          explicacaoAberta={explicacaoAberta}
-          setExplicacaoAberta={setExplicacaoAberta}
-          explicacaoRef={explicacaoRef}
-          mensagemProcessamento={mensagemProcessamento}
-          gerarGabarito={gerarGabarito}
-        />
-
-        <StepResult 
-          passo={passo}
-          numQuestoes={numQuestoes}
-          nivelExplicacao={nivelExplicacao}
-          tempoGeracao={tempoGeracao}
-          baixarGabaritoWord={baixarGabaritoWord}
-          trocarArquivo={trocarArquivo}
-        />
+        <div className="painel-rolagem" ref={rolagem}>
+          {vista === 'hoje' ? (
+            <div className="centro-inner" role="tabpanel">
+              {aviso && (
+                <div className="aviso" role="alert">
+                  <CircleAlert className="ic" aria-hidden="true" />
+                  <p>{aviso}</p>
+                  <button onClick={() => setAviso(null)} aria-label="Fechar aviso"><X className="ic" /></button>
+                </div>
+              )}
+              {temVoltar && (
+                <button className="voltar" onClick={voltarAoInicio}>
+                  <ArrowLeft className="ic" aria-hidden="true" />Voltar aos cards
+                </button>
+              )}
+              {tela.tipo === 'inicio' && (
+                <Inicio
+                  estado={estado}
+                  focar={focarNovo}
+                  onAprender={aprender}
+                  onMaterial={() => irPara({ tipo: 'material' })}
+                  onEstudar={() => estudar({ desafios: true })}
+                  onMais={(cards) => estudar({ cards })}
+                  onErro={setAviso}
+                />
+              )}
+              {tela.tipo === 'sessao' && (
+                <Sessao
+                  key={tela.chave}
+                  topicoId={tela.topicoId}
+                  cardsIniciais={tela.cards}
+                  buscarDesafios={!!tela.desafios}
+                  onCardAtual={setCardAtual}
+                  onContagem={setContagem}
+                  onDuvida={() => perguntarNoChat('Não entendi a resposta deste card. Pode explicar de outro jeito?')}
+                  onTeoria={abrirTeoria}
+                  onErro={setAviso}
+                  onPausar={voltarAoInicio}
+                  onFim={(resumo) => { irPara({ tipo: 'fim', resumo }); carregarEstado() }}
+                />
+              )}
+              {tela.tipo === 'aula' && (
+                <Aula
+                  tela={tela}
+                  onPraticar={(id) => estudar({ topicoId: id })}
+                  onExplicar={(t) => perguntarNoChat(`Explique "${t.nome}" de outro jeito, com outro exemplo.`, true)}
+                  onExcluido={voltarAoInicio}
+                  onErro={setAviso}
+                />
+              )}
+              {tela.tipo === 'trilha' && (
+                <Trilha onSalvo={voltarAoInicio} onErro={setAviso} />
+              )}
+              {tela.tipo === 'material' && (
+                <Material estado={estado} onConcluir={voltarAoInicio} onMudou={carregarEstado} onErro={setAviso} />
+              )}
+              {tela.tipo === 'fim' && (
+                <Fim
+                  resumo={tela.resumo}
+                  estado={estado}
+                  onAprender={novoAssunto}
+                  onMais={(cards) => estudar({ cards })}
+                  onErro={setAviso}
+                />
+              )}
+            </div>
+          ) : (
+            <Desempenho areas={estado?.areas ?? []} onReforcar={(id) => estudar({ topicoId: id })} />
+          )}
+        </div>
+        {vista === 'hoje' && tela.tipo === 'sessao' && contagem && (
+          // fora da área que rola: fica sempre visível no pé do painel
+          <footer className="rodape-sessao"><Contador {...contagem} /></footer>
+        )}
       </main>
-      <HistoricoSidebar
-        aberto={historicoAberto}
-        onFechar={() => setHistoricoAberto(false)}
-        usuarioId={usuarioId}
-        mostrarToast={mostrarToast}
+
+      <Chat
+        ref={chat}
+        cardAtual={vista === 'hoje' && tela.tipo === 'sessao' ? cardAtual : null}
+        onCardsCriados={carregarEstado}
+        onErro={setAviso}
       />
+
+      <nav className="nav-celular" aria-label="Navegação">
+        <button onClick={() => setPainel('conteudos')} aria-current={painel === 'conteudos' ? 'page' : undefined}>
+          <List className="ic" aria-hidden="true" />Conteúdos
+        </button>
+        <button onClick={() => setPainel('centro')} aria-current={painel === 'centro' ? 'page' : undefined}>
+          <BookOpen className="ic" aria-hidden="true" />Estudar
+        </button>
+        <button onClick={() => setPainel('chat')} aria-current={painel === 'chat' ? 'page' : undefined}>
+          <MessageCircle className="ic" aria-hidden="true" />Perguntar
+        </button>
+      </nav>
     </div>
-  );
+  )
 }
