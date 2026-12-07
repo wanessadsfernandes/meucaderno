@@ -7,7 +7,7 @@ import Ficha from './Ficha'
 
 /** Sessão de revisão, como no Anki: quando cada card volta o backend decide (volta_apos).
  *  Na revisão do dia, as perguntas novas da IA chegam em segundo plano e entram no fim. */
-export default function Sessao({ topicoId, cardsIniciais, buscarDesafios, onCardAtual, onContagem, onDuvida, onTeoria, onErro, onPausar, onFim }) {
+export default function Sessao({ topicoId, cardsIniciais, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onFim }) {
   const [fila, setFila] = useState(null)
   const [pos, setPos] = useState(0)
   const [aguardando, setAguardando] = useState(false)
@@ -79,6 +79,7 @@ export default function Sessao({ topicoId, cardsIniciais, buscarDesafios, onCard
 
   function aoAvaliar(resultado) {
     feitos.current += 1
+    onSequencia(resultado.sequencia)
     const { mudanca } = resultado
     setUltimaMudanca(mudanca)
     if (mudanca) {

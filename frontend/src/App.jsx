@@ -187,6 +187,7 @@ export default function App() {
                   buscarDesafios={!!tela.desafios}
                   onCardAtual={setCardAtual}
                   onContagem={setContagem}
+                  onSequencia={(sequencia) => setEstado((e) => (e ? { ...e, sequencia } : e))}
                   onDuvida={() => perguntarNoChat('Não entendi a resposta deste card. Pode explicar de outro jeito?')}
                   onTeoria={abrirTeoria}
                   onErro={setAviso}

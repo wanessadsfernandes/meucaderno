@@ -184,6 +184,8 @@ type ResultadoAvaliacao struct {
 	VoltaEm int `json:"volta_em"`
 	// VoltaApos: quantos cards da fila passam antes de este card voltar (0 = não volta hoje).
 	VoltaApos int `json:"volta_apos"`
+	// Sequencia: dias seguidos já contando esta resposta (o selo sobe no primeiro card do dia).
+	Sequencia int `json:"sequencia"`
 }
 
 // Avaliar aplica a nota ao card (FSRS), grava a revisão e atualiza o nível do tópico.
@@ -221,7 +223,12 @@ func Avaliar(tx *sql.Tx, cardID int64, nota int, resposta *string) (*ResultadoAv
 	if err != nil {
 		return nil, err
 	}
-	return &ResultadoAvaliacao{Card: atualizado, Mudanca: mudanca, VoltaEm: voltaEm, VoltaApos: CardsAteVoltar(voltaEm)}, nil
+	sequencia, err := Sequencia(tx)
+	if err != nil {
+		return nil, err
+	}
+	return &ResultadoAvaliacao{Card: atualizado, Mudanca: mudanca, VoltaEm: voltaEm, VoltaApos: CardsAteVoltar(voltaEm),
+		Sequencia: sequencia}, nil
 }
 
 // atualizarNivelDoTopico registra o acerto/erro na janela do tópico e devolve a mudança de nível (ou nil).

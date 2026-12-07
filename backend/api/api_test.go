@@ -251,6 +251,9 @@ func TestAPICompleta(t *testing.T) {
 	if res.VoltaEm != estudo.PassoErroNovo || res.Card.Etapa != "aprendendo" {
 		t.Errorf("card errado: volta_em %d, etapa %q", res.VoltaEm, res.Card.Etapa)
 	}
+	if res.Sequencia < 1 {
+		t.Errorf("respondeu hoje: a sequência devia contar hoje, veio %d", res.Sequencia)
+	}
 	if s := pedirOK[listaDeCards](c, "GET", "/api/sessao", nil).Cards; !slices.ContainsFunc(s, func(x estudo.Card) bool { return x.ID == desafios[0].ID }) {
 		t.Errorf("o card errado devia continuar na sessão de hoje")
 	}
