@@ -22,6 +22,7 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"syscall"
 	"time"
 
 	"meucaderno/backend/api"
@@ -76,7 +77,8 @@ func rodar(dev, abrir bool) error {
 	erroServidor := make(chan error, 1)
 	go func() { erroServidor <- srv.Serve(ouvinte) }()
 
-	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt)
+	// SIGTERM: o "docker stop" pede para parar com ele.
+	ctx, parar := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer parar()
 
 	url := "http://localhost:" + strconv.Itoa(cfg.Porta)

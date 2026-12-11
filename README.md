@@ -77,6 +77,36 @@ go build -o meu-caderno .
 
 Na primeira execução, o app cria o `.env` a partir do `.env.example`. Coloque sua chave em `ANTHROPIC_API_KEY` e abra o app de novo. Sem a chave, a revisão funciona normalmente; só as partes de IA ficam paradas.
 
+### Com Docker
+
+Só precisa do [Docker](https://www.docker.com/) e de um `.env` com a sua chave (copie o `.env.example`).
+
+```bash
+docker compose up -d --build        # gera a imagem e sobe em segundo plano
+```
+
+Abra http://localhost:8000. O container volta sozinho quando o Docker inicia, até você rodar `docker compose down`.
+
+- **Dados:** o banco fica no volume `dados` (`/data/estudos.db` dentro do container) e sobrevive a `down`, rebuild e atualização. Só `docker compose down -v` apaga.
+- **Fuso:** o "dia" de estudo segue `TZ=America/Sao_Paulo`, definido no `compose.yaml`. Troque se morar em outro fuso.
+- **Acesso:** a porta fica presa a `127.0.0.1`, porque o app não tem login. Só este computador abre o app.
+
+Comandos do dia a dia:
+
+```bash
+docker compose logs -f                                  # ver o que o app está fazendo
+docker compose up -d --build                            # atualizar depois de mudar o código
+docker compose cp caderno:/data/estudos.db backup.db    # backup (com o app parado: docker compose stop)
+```
+
+Para levar o progresso que você já tem no `estudos.db` local, feche o `meu-caderno.exe` antes e rode:
+
+```bash
+docker compose up --no-start
+docker compose cp estudos.db caderno:/data/estudos.db
+docker compose start
+```
+
 ## Desenvolvimento
 
 ```bat
@@ -134,6 +164,8 @@ frontend/src/
   components/         uma tela ou peça por arquivo (Sessao, Ficha, Teoria, Chat, Desempenho…)
   styles/app.css      estilos
 iniciar.bat           gera o frontend, compila e roda
+Dockerfile            imagem em 3 etapas: frontend (Node), executável (Go) e imagem final mínima
+compose.yaml          sobe o container com o volume dos dados
 ```
 
 Bibliotecas principais: [anthropic-sdk-go](https://github.com/anthropics/anthropic-sdk-go), [go-fsrs](https://github.com/open-spaced-repetition/go-fsrs), [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), React 19, Vite e [lucide-react](https://lucide.dev).

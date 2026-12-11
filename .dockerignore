@@ -1,0 +1,7 @@
+.git
+.env
+estudos.db*
+meu-caderno
+meu-caderno.exe
+frontend/node_modules
+frontend/dist
