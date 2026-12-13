@@ -234,8 +234,10 @@ func (s *Servidor) avaliar(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	p, err := lerCorpo[struct {
-		Nota     int     `json:"nota"`
-		Resposta *string `json:"resposta"` // ponteiro: distingue "não veio" (nil) de ""
+		Nota     int            `json:"nota"`
+		Resposta *string        `json:"resposta"` // ponteiro: distingue "não veio" (nil) de ""
+		Sessao   *estudo.Sessao `json:"sessao"`
+		TempoMs  int            `json:"tempo_ms"`
 	}](w, r)
 	if err != nil {
 		return err
@@ -245,11 +247,14 @@ func (s *Servidor) avaliar(w http.ResponseWriter, r *http.Request) error {
 	}
 	var res *estudo.ResultadoAvaliacao
 	err = s.banco.Transacao(func(tx *sql.Tx) (err error) {
-		res, err = estudo.Avaliar(tx, id, p.Nota, p.Resposta)
+		res, err = estudo.Avaliar(tx, id, estudo.Resposta{Nota: p.Nota, Texto: p.Resposta, Sessao: p.Sessao, TempoMs: p.TempoMs})
 		return err
 	})
 	if errors.Is(err, estudo.ErrNaoEncontrado) {
 		return falha(http.StatusNotFound, "Card não encontrado.")
+	}
+	if errors.Is(err, estudo.ErrInvalido) {
+		return invalido(`A sessão precisa de um "id" e de um "tipo" ("dia", "topico", "escolhida" ou "extras").`)
 	}
 	if err != nil {
 		return err

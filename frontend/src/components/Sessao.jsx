@@ -9,7 +9,7 @@ import Ficha from './Ficha'
 /** Sessão de revisão, como no Anki: quando cada card volta o backend decide (volta_apos).
  *  Na revisão do dia, as perguntas novas da IA chegam em segundo plano e entram no fim.
  *  Na revisão escolhida (escopo), um selo acima do card mostra o que entrou. */
-export default function Sessao({ topicoId, cardsIniciais, escopo, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onTrocar, onFim }) {
+export default function Sessao({ sessaoId, topicoId, cardsIniciais, escopo, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onTrocar, onFim }) {
   const [fila, setFila] = useState(null)
   const [pos, setPos] = useState(0)
   const [aguardando, setAguardando] = useState(false)
@@ -54,6 +54,8 @@ export default function Sessao({ topicoId, cardsIniciais, escopo, buscarDesafios
   }, [topicoId, cardsIniciais, buscarDesafios, onErro, onPausar])
 
   const card = fila && pos < fila.length ? fila[pos] : null
+  const tipo = topicoId ? 'topico' : escopo ? 'escolhida' : buscarDesafios ? 'dia' : 'extras'
+  const sessao = sessaoId ? { id: sessaoId, tipo } : null
 
   useEffect(() => {
     onCardAtual(card)
@@ -146,7 +148,7 @@ export default function Sessao({ topicoId, cardsIniciais, escopo, buscarDesafios
           </span>
         </div>
       )}
-      <Ficha key={`${card.id}-${pos}`} card={card} onAvaliado={aoAvaliar} onDuvida={onDuvida} onTeoria={onTeoria} onErro={onErro} />
+      <Ficha key={`${card.id}-${pos}`} card={card} sessao={sessao} onAvaliado={aoAvaliar} onDuvida={onDuvida} onTeoria={onTeoria} onErro={onErro} />
     </section>
   )
 }

@@ -110,7 +110,10 @@ export const api = {
   // A aula do tópico do card, para consultar durante a revisão (403 quando o nível não deixa).
   teoriaDoCard: (id) => pedir(`/cards/${id}/teoria`),
   corrigir: (id, resposta) => pedir(`/cards/${id}/corrigir`, { metodo: 'POST', corpo: { resposta } }),
-  avaliar: (id, nota, resposta) => pedir(`/cards/${id}/avaliar`, { metodo: 'POST', corpo: { nota, resposta } }),
+  // sessao ({ id, tipo }) e tempo_ms (até responder) ficam no histórico para análise.
+  avaliar: (id, nota, resposta, sessao, tempoMs) => pedir(`/cards/${id}/avaliar`, {
+    metodo: 'POST', corpo: { nota, resposta, sessao, tempo_ms: tempoMs },
+  }),
   excluirCards: (ids) => pedir('/cards/excluir', { metodo: 'POST', corpo: { ids } }),
   editarCard: (id, pergunta, resposta) => pedir(`/cards/${id}`, { metodo: 'PATCH', corpo: { pergunta, resposta } }),
   cardsDoChat: (pergunta, resposta, cardId, mensagemId) =>

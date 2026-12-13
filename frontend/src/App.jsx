@@ -86,7 +86,11 @@ export default function App({ menuConta }) {
   const comecarTopico = (t) => abrirAula(api.comecarTopico(t.id), t.nome, t.id)
   const abrirTopico = (t) => abrirAula(api.topico(t.id), t.nome, t.id)
 
-  const estudar = (opcoes = {}) => { setAviso(null); irPara({ tipo: 'sessao', chave: Date.now(), ...opcoes }) }
+  // sessaoId agrupa as respostas desta revisão no histórico (sem randomUUID, fora de HTTPS/localhost, fica sem).
+  const estudar = (opcoes = {}) => {
+    setAviso(null)
+    irPara({ tipo: 'sessao', chave: Date.now(), sessaoId: crypto.randomUUID?.() ?? null, ...opcoes })
+  }
 
   const perguntarNoChat = useCallback((texto, enviar = false) => {
     setPainel('chat')
@@ -195,6 +199,7 @@ export default function App({ menuConta }) {
               {tela.tipo === 'sessao' && (
                 <Sessao
                   key={tela.chave}
+                  sessaoId={tela.sessaoId}
                   topicoId={tela.topicoId}
                   cardsIniciais={tela.cards}
                   escopo={tela.escopo}

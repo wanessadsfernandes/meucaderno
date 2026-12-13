@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE INDEX IF NOT EXISTS idx_cards_due ON cards (due);
 CREATE INDEX IF NOT EXISTS idx_cards_topico ON cards (topico_id);
 
+-- Cada revisão aberta (do dia, de um tópico, escolhida ou de perguntas extras) que teve resposta.
+-- O id é um UUID do frontend; a linha nasce com a primeira resposta.
+CREATE TABLE IF NOT EXISTS sessoes_estudo (
+    id          TEXT PRIMARY KEY,
+    tipo        TEXT NOT NULL CHECK (tipo IN ('dia', 'topico', 'escolhida', 'extras')),
+    iniciada_em TEXT NOT NULL
+);
+
+-- Também tem sessao_id e tempo_resposta_ms (colunasNovas).
 CREATE TABLE IF NOT EXISTS revisoes (
     id               INTEGER PRIMARY KEY,
     card_id          INTEGER REFERENCES cards(id) ON DELETE SET NULL,
@@ -155,13 +164,31 @@ func AbrirTurso(url, token string, novosPorDia int) (*Banco, error) {
 	return preparar(db, novosPorDia)
 }
 
+// colunasNovas vieram depois da primeira versão: quem abre um banco antigo ganha a coluna.
+var colunasNovas = []struct{ tabela, coluna, definicao string }{
+	{"revisoes", "sessao_id", "TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL"},
+	{"revisoes", "tempo_resposta_ms", "INTEGER"},
+}
+
 // preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata
 // (tópico leva os cards, conversa leva as mensagens) dependem delas.
 func preparar(db *sql.DB, novosPorDia int) (*Banco, error) {
 	b := &Banco{db: db, novosPorDia: novosPorDia}
-	err := b.Transacao(func(tx *sql.Tx) error {
+	criar := func(tx *sql.Tx) error {
 		if _, err := tx.Exec(esquema); err != nil {
 			return err
+		}
+		for _, c := range colunasNovas {
+			var existe bool
+			err := tx.QueryRow("SELECT COUNT(*) > 0 FROM pragma_table_info(?) WHERE name = ?", c.tabela, c.coluna).Scan(&existe)
+			if err != nil {
+				return err
+			}
+			if !existe {
+				if _, err := tx.Exec("ALTER TABLE " + c.tabela + " ADD COLUMN " + c.coluna + " " + c.definicao); err != nil {
+					return err
+				}
+			}
 		}
 		var ligadas bool
 		if err := tx.QueryRow("PRAGMA foreign_keys").Scan(&ligadas); err != nil {
@@ -171,12 +198,17 @@ func preparar(db *sql.DB, novosPorDia int) (*Banco, error) {
 			return errors.New("o banco não está aplicando as chaves estrangeiras")
 		}
 		return nil
-	})
-	if err != nil {
-		db.Close()
-		return nil, err
 	}
-	return b, nil
+	// Dois apps abrindo o mesmo banco do Turso juntos podem colidir ao criar uma coluna: na segunda
+	// tentativa ela já existe.
+	var err error
+	for range 2 {
+		if err = b.Transacao(criar); err == nil {
+			return b, nil
+		}
+	}
+	db.Close()
+	return nil, err
 }
 
 // Fechar libera o arquivo do banco.

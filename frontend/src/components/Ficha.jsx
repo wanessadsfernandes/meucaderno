@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Check, CircleHelp, Eye, ListChecks, Lock, Pencil, Sparkles } from 'lucide-react'
 import { api, semInternet } from '../api'
 import { corDaArea } from '../util'
@@ -15,7 +15,7 @@ const NOTAS = [
 const pareceCodigo = (t) => /\n|[;{}()=<>|$]/.test(t)
 
 /** Um card da revisão: virar (flash), escolher (múltipla) ou escrever e receber correção (aberta). */
-export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) {
+export default function Ficha({ card, sessao, onAvaliado, onDuvida, onTeoria, onErro }) {
   // fases: pergunta → resposta (flash, múltipla, "não sei") | corrigindo → corrigido (aberta)
   // Sem a IA para corrigir a aberta: corrigindo → comparar, e você mesmo dá a nota.
   const [fase, setFase] = useState('pergunta')
@@ -26,6 +26,10 @@ export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) 
   const [correcao, setCorrecao] = useState(null)
   const [enviando, setEnviando] = useState(false)
   const [motivoSemIA, setMotivoSemIA] = useState('')
+  // Tempo de resposta: da pergunta na tela até virar, escolher ou enviar (a espera pela IA não conta).
+  const [mostradaEm] = useState(() => performance.now())
+  const respondeuEm = useRef(null)
+  const marcarResposta = () => { respondeuEm.current ??= performance.now() }
 
   const podeAvaliar = fase === 'resposta' || fase === 'corrigido' || fase === 'comparar'
   // A nota sugerida vem pronta: da IA (aberta) ou do backend (alternativa, "não sei").
@@ -34,6 +38,7 @@ export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) 
   // O backend confere a alternativa ({ escolha }) ou o "não sei" ({ naoSei: true }).
   async function conferir(pedido) {
     if (conferindo) return
+    marcarResposta()
     setConferindo(true)
     try {
       setConferencia(await api.conferir(card.id, pedido))
@@ -57,14 +62,21 @@ export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) 
     setEnviando(true)
     try {
       const resposta = card.tipo === 'aberta' ? texto : card.tipo === 'multipla' ? card.opcoes[escolhida] : null
-      onAvaliado(await api.avaliar(card.id, nota, resposta || null))
+      const tempo = Math.round((respondeuEm.current ?? performance.now()) - mostradaEm)
+      onAvaliado(await api.avaliar(card.id, nota, resposta || null, sessao, tempo))
     } catch (e) {
       onErro(e.message)
       setEnviando(false)
     }
   }
 
+  function virar() {
+    marcarResposta()
+    setFase('resposta')
+  }
+
   async function corrigir() {
+    marcarResposta()
     if (semInternet()) {
       setMotivoSemIA('Sem internet, a IA não corrigiu.')
       setFase('comparar')
@@ -86,7 +98,7 @@ export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) 
       if (e.target.matches?.('input, textarea') || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.key === ' ' && card.tipo === 'flash' && fase === 'pergunta') {
         e.preventDefault()
-        setFase('resposta')
+        virar()
       } else if (podeAvaliar && ['1', '2', '3', '4'].includes(e.key)) {
         avaliar(Number(e.key))
       } else if (card.tipo === 'multipla' && fase === 'pergunta' && ['a', 'b', 'c', 'd'].includes(e.key.toLowerCase())) {
@@ -132,7 +144,7 @@ export default function Ficha({ card, onAvaliado, onDuvida, onTeoria, onErro }) 
 
       {card.tipo === 'flash' && (fase === 'pergunta' ? (
         <div className="acoes">
-          <button className="btn" onClick={() => setFase('resposta')} title="Atalho: espaço">
+          <button className="btn" onClick={virar} title="Atalho: espaço">
             <Eye className="ic" aria-hidden="true" />Mostrar resposta
           </button>
         </div>

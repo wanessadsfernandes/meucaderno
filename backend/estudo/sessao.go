@@ -188,14 +188,56 @@ type ResultadoAvaliacao struct {
 	Sequencia int `json:"sequencia"`
 }
 
+// TiposDeSessao são as revisões que a pessoa abre: a do dia, a prática de um tópico, a escolhida
+// pela lateral e a de perguntas extras.
+var TiposDeSessao = []string{"dia", "topico", "escolhida", "extras"}
+
+// Sessao é a revisão aberta a que a resposta pertence. O id (um UUID) vem do frontend, e a sessão
+// é gravada na primeira resposta: revisão aberta e largada sem resposta não vira sessão.
+type Sessao struct {
+	ID   string `json:"id"`
+	Tipo string `json:"tipo"`
+}
+
+func (s *Sessao) valida() bool {
+	return s == nil || (s.ID != "" && len(s.ID) <= 64 && slices.Contains(TiposDeSessao, s.Tipo))
+}
+
+// TempoMaximoMs: acima disso a pessoa saiu de perto, e o tempo não diz nada (fica nulo).
+const TempoMaximoMs = 30 * 60 * 1000
+
+// Resposta é o que chega com a nota.
+type Resposta struct {
+	Nota    int
+	Texto   *string // nil quando não há texto (cards de virar)
+	Sessao  *Sessao // nil: fora de uma sessão
+	TempoMs int     // da pergunta na tela até responder (virar, escolher ou enviar); 0: não medido
+}
+
 // Avaliar aplica a nota ao card (FSRS), grava a revisão e atualiza o nível do tópico.
-// resposta é nil quando não há texto (cards de virar).
-func Avaliar(tx *sql.Tx, cardID int64, nota int, resposta *string) (*ResultadoAvaliacao, error) {
+// Devolve ErrInvalido se a sessão veio sem id ou com tipo desconhecido.
+func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) {
+	if !r.Sessao.valida() {
+		return nil, ErrInvalido
+	}
 	card, err := ObterCard(tx, cardID)
 	if err != nil {
 		return nil, err
 	}
+	nota := r.Nota
 	ref := agora()
+	var sessao, tempo any // nulos quando não vieram
+	if r.Sessao != nil {
+		_, err := tx.Exec("INSERT OR IGNORE INTO sessoes_estudo (id, tipo, iniciada_em) VALUES (?, ?, ?)",
+			r.Sessao.ID, r.Sessao.Tipo, instante(ref))
+		if err != nil {
+			return nil, err
+		}
+		sessao = r.Sessao.ID
+	}
+	if r.TempoMs > 0 && r.TempoMs <= TempoMaximoMs {
+		tempo = r.TempoMs
+	}
 	primeiraDoDia := primeiraRespostaDoDia(card.estadoFSRS, ref)
 	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref)
 	hojeTxt := dia(hoje())
@@ -205,8 +247,8 @@ func Avaliar(tx *sql.Tx, cardID int64, nota int, resposta *string) (*ResultadoAv
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(`INSERT INTO revisoes (card_id, topico_id, nota, nivel, resposta_usuario, revisado_em, dia)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, cardID, card.TopicoID, nota, card.Nivel, resposta, instante(ref), hojeTxt)
+	_, err = tx.Exec(`INSERT INTO revisoes (card_id, topico_id, nota, nivel, resposta_usuario, revisado_em, dia, sessao_id, tempo_resposta_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, cardID, card.TopicoID, nota, card.Nivel, r.Texto, instante(ref), hojeTxt, sessao, tempo)
 	if err != nil {
 		return nil, err
 	}

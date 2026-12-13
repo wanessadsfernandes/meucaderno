@@ -197,10 +197,12 @@ func TestAPICompleta(t *testing.T) {
 		t.Errorf("opções erradas: %+v / %+v", sessao[1].Opcoes, sessao[0].Opcoes)
 	}
 
-	// 4 acertos no nível 1: o quarto sobe o tópico para o 2.
+	// 4 acertos no nível 1, dentro de uma sessão de estudo: o quarto sobe o tópico para o 2.
+	pratica := map[string]string{"id": "pratica-1", "tipo": "topico"}
 	var res estudo.ResultadoAvaliacao
 	for i, card := range sessao[:4] {
-		res = pedirOK[estudo.ResultadoAvaliacao](c, "POST", fmt.Sprintf("/api/cards/%d/avaliar", card.ID), map[string]int{"nota": 3})
+		res = pedirOK[estudo.ResultadoAvaliacao](c, "POST", fmt.Sprintf("/api/cards/%d/avaliar", card.ID),
+			map[string]any{"nota": 3, "sessao": pratica, "tempo_ms": 4200})
 		if (i == 3) != (res.Mudanca != nil) {
 			t.Fatalf("avaliação %d: mudança %+v", i+1, res.Mudanca)
 		}
@@ -378,6 +380,7 @@ func TestAPICompleta(t *testing.T) {
 		{"POST", "/api/cards/99999/avaliar", map[string]int{"nota": 3}, 404},
 		{"POST", "/api/cards/1/avaliar", map[string]int{"nota": 7}, 422},
 		{"POST", "/api/cards/abc/avaliar", map[string]int{"nota": 3}, 422},
+		{"POST", fmt.Sprintf("/api/cards/%d/avaliar", sessao[0].ID), map[string]any{"nota": 3, "sessao": map[string]string{"id": "x", "tipo": "maratona"}}, 422},
 		{"GET", "/api/topicos/99999", nil, 404},
 		{"GET", "/api/desempenho?dias=3", nil, 422},
 		{"GET", "/api/nao-existe", nil, 404},
