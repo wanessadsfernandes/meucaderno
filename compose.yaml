@@ -6,8 +6,8 @@ services:
     # Só este computador acessa: a porta fica presa ao 127.0.0.1.
     ports:
       - "127.0.0.1:8000:8000"
-    # ANTHROPIC_API_KEY, MODELO etc. vêm do .env. HOST e PORTA ficam fixos; o BANCO é o volume, a não
-    # ser que o .env aponte para o Turso (BANCO=libsql://... e TURSO_TOKEN).
+    # ANTHROPIC_API_KEY, MODELO etc. vêm do .env. HOST, PORTA e BANCO ficam fixos; com TURSO_URL e
+    # TURSO_TOKEN no .env, o banco é o do Turso em vez do volume.
     env_file:
       - path: .env
         required: false
@@ -17,7 +17,7 @@ services:
       # LOGIN: nao
       HOST: 0.0.0.0
       PORTA: "8000"
-      BANCO: ${BANCO:-/data/estudos.db}
+      BANCO: /data/estudos.db
       TZ: America/Sao_Paulo
     volumes:
       - dados:/data

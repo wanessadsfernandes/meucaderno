@@ -118,10 +118,13 @@ func rodar(dev, abrir bool) error {
 }
 
 // prepararLogin decide se o login vale e, no primeiro acesso, escreve o código no log.
-// abrirBanco usa o Turso quando BANCO é um endereço libsql:// e o arquivo local nos outros casos.
+// abrirBanco usa o Turso quando há TURSO_URL e o arquivo do BANCO nos outros casos.
 func abrirBanco(cfg config.Config) (*estudo.Banco, error) {
+	if cfg.TursoURL != "" {
+		return estudo.AbrirTurso(cfg.TursoURL, cfg.TokenTurso, cfg.NovosPorDia)
+	}
 	if strings.HasPrefix(cfg.Banco, "libsql://") {
-		return estudo.AbrirTurso(cfg.Banco, cfg.TokenTurso, cfg.NovosPorDia)
+		return nil, errors.New("o endereço do Turso vai em TURSO_URL; BANCO é só o arquivo local")
 	}
 	return estudo.Abrir(cfg.Banco, cfg.NovosPorDia)
 }

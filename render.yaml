@@ -10,7 +10,7 @@ services:
         value: "8000"
       - key: ATRAS_DE_PROXY
         value: "1"
-      - key: BANCO
+      - key: TURSO_URL
         sync: false
       - key: TURSO_TOKEN
         sync: false
