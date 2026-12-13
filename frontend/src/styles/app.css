@@ -866,6 +866,112 @@ svg.graf text { font-family: var(--texto); font-size: 11px; fill: var(--apagado)
 .teoria-vazia p { margin: 0; max-width: 34ch; line-height: 1.5; }
 .teoria-cadeado { width: 30px; height: 30px; color: var(--ameixa2); }
 
+/* =================== login (conta única) =================== */
+/* o app fica por baixo do aviso de sessão terminada, sem caixa própria */
+.acesso-app { display: contents; }
+
+.login-tela { position: relative; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 28px 16px 120px; overflow: hidden; }
+.login-coluna { position: relative; z-index: 1; width: min(440px, 100%); }
+.login-marca { justify-content: center; margin: 0 0 18px; }
+.login-carta { padding: 38px 40px 30px; }
+.login-titulo {
+  margin: 0; font-family: var(--titulo); font-weight: 700; font-size: 29px; line-height: 1.15; letter-spacing: -.4px;
+  color: var(--ameixa); font-variation-settings: var(--titulo-wonk);
+}
+.login-sub { margin: 6px 0 0; color: var(--apagado); line-height: 1.45; }
+.login-form { display: grid; gap: 14px; margin-top: 22px; }
+.login-campo { display: grid; gap: 6px; }
+.login-campo label { font-weight: 700; font-size: 14px; }
+.login-campo small { color: var(--apagado); font-size: 13px; line-height: 1.4; }
+.login-campo > input, .login-senha {
+  width: 100%; border: 2px solid var(--linha); border-radius: 14px; background: #fff; transition: border-color .15s, box-shadow .15s;
+}
+.login-campo > input { padding: 11px 14px; outline: none; }
+.login-campo > input.codigo { font-family: var(--codigo); letter-spacing: 1px; text-transform: uppercase; }
+.login-campo > input::placeholder { color: #A99BB8; text-transform: none; letter-spacing: 1px; }
+.login-campo > input:focus, .login-senha:focus-within { border-color: var(--ameixa2); box-shadow: 0 0 0 3px rgba(180,156,232,.35); }
+.login-senha { display: flex; align-items: center; padding-right: 4px; }
+.login-senha input { flex: 1; min-width: 0; padding: 11px 14px; border: 0; outline: none; background: none; }
+.login-senha input::-ms-reveal { display: none; } /* o Edge tem o próprio olho; fica só o nosso */
+.login-senha button { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 10px; background: none; color: var(--apagado); }
+.login-senha button:hover:not(:disabled) { background: var(--pergaminho-2); color: var(--ameixa); }
+.login-campo > input:disabled, .login-senha:has(input:disabled) { background: var(--pergaminho-2); opacity: .7; }
+.com-erro, .login-campo > input.com-erro { border-color: var(--vermelho); }
+.login-erro { display: flex; gap: 8px; align-items: flex-start; margin: -4px 0 0; padding: 9px 12px; border-radius: 12px; background: var(--erro-fundo); color: #7E1F38; font-size: 14px; line-height: 1.4; }
+.login-erro .ic { margin-top: 2px; }
+.login-lembrar { display: flex; align-items: center; gap: 9px; font-size: 14.5px; cursor: pointer; }
+.login-lembrar input { width: 18px; height: 18px; margin: 0; accent-color: var(--ameixa2); }
+.login-botao { width: 100%; margin-top: 4px; }
+.login-pe { margin: 18px 0 0; padding-top: 14px; border-top: 1.5px dashed var(--linha); text-align: center; font-size: 14px; color: var(--apagado); line-height: 1.45; }
+.login-pe .link { font-size: 14px; }
+.login-bloqueio { text-align: center; }
+.login-bloqueio .login-form { text-align: left; }
+.login-lua { width: 54px; height: 54px; margin: 0 auto 10px; display: flex; }
+.login-relogio { margin: 10px 0 0; font-family: var(--titulo); font-weight: 700; font-size: 52px; line-height: 1; color: var(--ameixa); font-variant-numeric: tabular-nums; }
+.login-regras { list-style: none; margin: -2px 0 2px; padding: 0; display: grid; gap: 4px; font-size: 13.5px; color: var(--apagado); }
+.login-regras li { display: flex; align-items: center; gap: 8px; }
+.login-regras li.ok { color: var(--n-bom); font-weight: 700; }
+.login-regras .ic { width: 15px; height: 15px; stroke-width: 3; }
+.login-regras .bolinha { width: 15px; height: 15px; display: grid; place-items: center; }
+.login-regras .bolinha::before { content: ""; width: 7px; height: 7px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px currentColor; }
+/* "Veja como trocar": como criar uma senha nova no servidor */
+.login-ajuda { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--lavanda-clara); color: var(--ameixa); font-size: 14px; line-height: 1.45; }
+.login-ajuda p { margin: 0 0 6px; font-weight: 700; }
+.login-ajuda ol { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.login-ajuda code { font-family: var(--codigo); font-size: 12.5px; padding: 0 4px; border-radius: 5px; background: #fff; }
+.login-jardim {
+  position: absolute; left: 50%; bottom: 0; width: 520px; height: 240px; transform: translateX(-50%); opacity: .9;
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+
+/* menu da conta, no canto da barra do centro */
+.conta { position: relative; }
+.conta-btn {
+  display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%;
+  background: var(--ameixa); color: var(--ouro-claro); box-shadow: inset 0 0 0 1.5px rgba(226,174,74,.5);
+}
+.conta-btn:hover, .conta-btn[aria-expanded="true"] { background: var(--ameixa2); }
+.menu-conta {
+  position: absolute; right: 0; top: calc(100% + 10px); z-index: 40; width: 300px; padding: 8px; border-radius: 18px;
+  background: var(--carta); color: var(--tinta); box-shadow: 0 0 0 1.5px var(--linha), 0 18px 40px -16px rgba(42,27,63,.55);
+}
+.menu-conta > button, .menu-perigo {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border: 0; border-radius: 12px; background: none; text-align: left; font-weight: 700; font-size: 14.5px;
+}
+.menu-conta > button:hover { background: var(--lavanda-clara); }
+.menu-conta > button .ic { color: var(--ameixa2); }
+.menu-cab { display: grid; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1.5px solid var(--linha); }
+.menu-cab strong { font-family: var(--titulo); font-size: 17px; color: var(--ameixa); }
+.menu-cab span { font-size: 13px; color: var(--apagado); }
+.menu-num { margin-left: auto; min-width: 22px; padding: 0 7px; border-radius: 999px; background: var(--ouro-claro); text-align: center; font-size: 12.5px; }
+.menu-voltar { color: var(--ameixa); }
+.aparelhos { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+.aparelhos li { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: #fff; box-shadow: 0 0 0 1.5px var(--linha); }
+.aparelhos li > .ic { color: var(--ameixa2); }
+.aparelhos div { flex: 1; min-width: 0; display: grid; line-height: 1.3; }
+.aparelhos strong { font-size: 14px; }
+.aparelhos span:not(.selo) { font-size: 12.5px; color: var(--apagado); }
+.aparelhos .link { font-size: 13px; }
+.menu-conta > .menu-perigo, .menu-perigo { color: var(--vermelho); margin-top: 4px; }
+.menu-perigo:hover { background: var(--erro-fundo) !important; }
+.menu-perigo .ic { color: var(--vermelho) !important; }
+.menu-senha { display: grid; gap: 10px; padding: 0 2px 4px; }
+.menu-senha .menu-voltar { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border: 0; background: none; font-weight: 700; font-size: 14.5px; }
+.menu-aviso { margin: 0; font-size: 13px; color: var(--apagado); }
+.menu-conta > .login-erro, .menu-ok { margin: 0 0 6px; }
+.menu-ok { padding: 9px 12px; border-radius: 12px; background: var(--bom-fundo); color: var(--n-bom); font-weight: 700; font-size: 14px; line-height: 1.4; }
+
+/* login por cima do app quando a sessão acaba */
+.modal-fundo { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 16px; background: rgba(12,6,24,.62); backdrop-filter: blur(3px); }
+.modal-login { width: min(420px, 100%); padding: 34px 36px 28px; text-align: center; animation: surgir .35s ease both; }
+.modal-login .login-form { text-align: left; }
+.modal-fechar { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 10px; background: none; color: var(--apagado); }
+.modal-fechar:hover { background: var(--pergaminho-2); }
+
+@media (max-width: 759px) {
+  .login-carta, .modal-login { padding: 30px 22px 24px; }
+}
+
 /* =================== escolher o que revisar (pela lateral) =================== */
 .btn-trilha.destaque { background: rgba(226,174,74,.16); border-color: var(--ouro); }
 .esc-lateral-cab {

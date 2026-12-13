@@ -22,9 +22,11 @@ import (
 	"os/signal"
 	"runtime"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
+	"meucaderno/backend/acesso"
 	"meucaderno/backend/api"
 	"meucaderno/backend/config"
 	"meucaderno/backend/estudo"
@@ -64,7 +66,11 @@ func rodar(dev, abrir bool) error {
 			return err
 		}
 	}
-	handler := api.Novo(banco, ia.Novo(cfg.Modelo, cfg.ModeloCorrecao), frontend)
+	login, err := prepararLogin(cfg, banco)
+	if err != nil {
+		return err
+	}
+	handler := api.ComLogin(api.Novo(banco, ia.Novo(cfg.Modelo, cfg.ModeloCorrecao), frontend), login, cfg.AtrasDeProxy)
 
 	endereco := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Porta))
 	ouvinte, err := net.Listen("tcp", endereco)
@@ -109,6 +115,35 @@ func rodar(dev, abrir bool) error {
 		return err
 	}
 	return nil
+}
+
+// prepararLogin decide se o login vale e, no primeiro acesso, escreve o código no log.
+func prepararLogin(cfg config.Config, banco *estudo.Banco) (*acesso.Acesso, error) {
+	valendo, err := acesso.LoginValendo(cfg.Login, cfg.Host)
+	if err != nil {
+		return nil, err
+	}
+	if !valendo && !acesso.Local(cfg.Host) {
+		log.Printf("Aviso: login desligado (LOGIN=%s) com HOST=%s: quem alcançar este endereço abre o caderno sem senha.", cfg.Login, cfg.Host)
+	}
+	if cfg.RedefinirSenha {
+		if err := acesso.Redefinir(banco); err != nil {
+			return nil, fmt.Errorf("redefinindo a senha: %w", err)
+		}
+		alerta := strings.Repeat("!", 72)
+		log.Print(alerta)
+		log.Print("REDEFINIR_SENHA=1: apaguei a senha e desconectei todos os aparelhos.")
+		log.Print("TIRE REDEFINIR_SENHA DO AMBIENTE depois de criar a senha nova: enquanto ela estiver lá, a senha some a cada reinício.")
+		log.Print(alerta)
+	}
+	login, err := acesso.Novo(banco, valendo)
+	if err != nil {
+		return nil, err
+	}
+	if codigo := login.Codigo(); codigo != "" {
+		log.Printf("Primeiro acesso: abra o app e crie a senha com o código de acesso %s (vale até a senha ser criada).", codigo)
+	}
+	return login, nil
 }
 
 func prepararEnv(caminho, exemplo string) error {

@@ -2,7 +2,7 @@
 
 App pessoal para estudar TI um pouco por dia: idiomas (principalmente inglês) e habilidades técnicas como redes, Linux, SQL e programação. Usa revisão espaçada no estilo Anki, com aulas, perguntas e correções escritas pelo Claude.
 
-Roda no seu computador, sem login e sem nuvem. A revisão funciona offline; só as partes de IA precisam de internet.
+Roda no seu computador, sem login e sem nuvem; se for para a internet, passa a pedir uma senha (veja [Login e uso online](#login-e-uso-online)). A revisão funciona offline; só as partes de IA precisam de internet.
 
 ## Funcionalidades
 
@@ -15,6 +15,7 @@ Roda no seu computador, sem login e sem nuvem. A revisão funciona offline; só 
 - **Teoria durante a revisão:** nos níveis 1 e 2, a aula do tópico abre ao lado do card.
 - **Cards de um material:** a partir de um texto, PDF, TXT, Markdown ou foto de uma página, a IA cria de 5 a 30 cards usando só o conteúdo enviado.
 - **Desempenho:** taxa de acerto, dias seguidos, previsão dos próximos 7 dias e nível de cada tópico.
+- **Login para uso online:** uma senha só, pedida quando o app roda fora do seu computador.
 
 ## Como a revisão funciona
 
@@ -91,7 +92,7 @@ Abra http://localhost:8000. O container volta sozinho quando o Docker inicia, at
 
 - **Dados:** o banco fica no volume `dados` (`/data/estudos.db` dentro do container) e sobrevive a `down`, rebuild e atualização. Só `docker compose down -v` apaga.
 - **Fuso:** o "dia" de estudo segue `TZ=America/Sao_Paulo`, definido no `compose.yaml`. Troque se morar em outro fuso.
-- **Acesso:** a porta fica presa a `127.0.0.1`, porque o app não tem login. Só este computador abre o app.
+- **Acesso:** a porta fica presa a `127.0.0.1`, então só este computador abre o app. Dentro do container o `HOST` é `0.0.0.0`, por isso o login vale: o código do primeiro acesso aparece em `docker compose logs`. Para usar sem senha só neste computador, descomente `LOGIN: nao` no `compose.yaml`.
 
 Comandos do dia a dia:
 
@@ -132,8 +133,25 @@ npm --prefix frontend run lint      # lint do frontend
 | `NOVOS_POR_DIA` | `30` | Cards novos de aulas e trilhas por dia |
 | `BANCO` | `estudos.db` | Arquivo do banco SQLite |
 | `HOST` / `PORTA` | `127.0.0.1` / `8000` | Endereço do servidor (`0.0.0.0` dentro de um container) |
+| `LOGIN` | `auto` | Quando o app pede senha: `auto` só se o `HOST` não for `127.0.0.1`/`localhost`, `sim` sempre, `nao` nunca |
+| `ATRAS_DE_PROXY` | desligado | `1` atrás de um proxy HTTPS (Render): o IP de quem acessa e o HTTPS vêm dos cabeçalhos `X-Forwarded-*` |
+| `REDEFINIR_SENHA` | desligado | `1` apaga a senha e desconecta todos os aparelhos ao subir; tire depois de criar a senha nova |
 
 Uma variável que já existe no ambiente vence o `.env`.
+
+## Login e uso online
+
+No computador (`HOST=127.0.0.1`), o app abre direto, sem senha. Fora dele, num deploy no Render ou num container, o login vale com o `LOGIN=auto` padrão: uma conta só, com uma senha, sem e-mail nem cadastro.
+
+1. **Primeiro acesso:** sem senha criada, o servidor escreve no log uma linha com o **código de acesso** (algo como `LUA-4821-ROSA`). Abra o app, digite o código e crie a senha. Só quem vê o log cria a senha, e o código deixa de valer depois disso.
+2. **No Render:** defina `ATRAS_DE_PROXY=1`. Assim o app vê o IP de quem acessa (a pausa por tentativas erradas vale por IP) e marca o cookie como seguro no HTTPS.
+3. **Esqueceu a senha:** defina `REDEFINIR_SENHA=1` e reinicie. A senha e as sessões são apagadas e sai um código novo no log. Crie a senha nova e **tire a variável**: enquanto ela existir, a senha some a cada reinício.
+
+- A senha fica guardada só como hash (bcrypt) e precisa ter pelo menos 10 caracteres.
+- "Lembrar deste aparelho" mantém a sessão por 30 dias. Sem marcar, ela acaba quando o navegador fecha (ou em 1 dia).
+- Depois de 5 senhas erradas seguidas, o login daquele IP pausa por 15 minutos. Quem já estava conectado continua usando.
+- O menu da conta, no canto da barra, troca a senha (os outros aparelhos saem), lista os aparelhos conectados, desconecta um deles e sai.
+- Os arquivos da página abrem sem login; os dados (`/api`) não.
 
 ## Arquitetura
 
@@ -151,15 +169,16 @@ flowchart LR
 - **SQLite em Go puro** ([modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite)), sem compilador C. Modo WAL e transações `IMMEDIATE` evitam o erro "database is locked".
 - **Saídas estruturadas.** Cada pedido à IA envia um JSON Schema gerado das structs Go, e a resposta chega pronta para decodificar.
 - **Chamadas à IA fora das transações.** Elas podem levar dezenas de segundos sem travar o banco.
-- **Servidor local protegido.** Por padrão, ele escuta só em `127.0.0.1`, e recusa pedidos que alteram dados quando vêm de outros sites abertos no navegador.
+- **Servidor local protegido.** Por padrão, ele escuta só em `127.0.0.1`, e recusa pedidos que alteram dados quando vêm de outros sites abertos no navegador. Fora do computador, pede login.
 
 ```
 main.go               inicia o app: .env, banco, servidor, Vite no modo -dev, navegador
 backend/
   config/             lê o .env e as variáveis de ambiente
+  acesso/             login de conta única: senha (bcrypt), sessões dos aparelhos, pausa por tentativas erradas
   estudo/             banco, regras (regras.go), agendamento FSRS (agenda.go), sessão do dia, estado, desempenho
   ia/                 prompts e pedidos ao Claude: aulas, trilhas, perguntas, correção, chat, material
-  api/                rotas HTTP, um arquivo por assunto (topicos, trilhas, sessao, chat, conversas, material…)
+  api/                rotas HTTP, um arquivo por assunto (topicos, trilhas, sessao, chat, conversas, material, acesso…)
 frontend/src/
   App.jsx             os três painéis: conteúdos, centro e chat
   api.js              chamadas ao backend

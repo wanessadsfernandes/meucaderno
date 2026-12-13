@@ -112,6 +112,24 @@ CREATE TABLE IF NOT EXISTS mensagem_cards (
     card_id     INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
     PRIMARY KEY (mensagem_id, card_id)
 );
+
+-- Login de conta única (pacote acesso): a senha só como hash bcrypt, numa linha só.
+CREATE TABLE IF NOT EXISTS conta (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    senha_hash TEXT NOT NULL,
+    criada_em  TEXT NOT NULL
+);
+
+-- Uma linha por aparelho conectado. O token do cookie não fica guardado, só o SHA-256 dele.
+CREATE TABLE IF NOT EXISTS sessoes (
+    id         INTEGER PRIMARY KEY,
+    token_hash TEXT NOT NULL UNIQUE,
+    aparelho   TEXT NOT NULL,
+    tipo       TEXT NOT NULL CHECK (tipo IN ('computador', 'celular', 'tablet')),
+    criado_em  TEXT NOT NULL,
+    ultimo_uso TEXT NOT NULL,
+    expira_em  TEXT NOT NULL
+);
 `
 
 // Abrir conecta ao arquivo SQLite (cria se não existir) e garante que as tabelas existem.
