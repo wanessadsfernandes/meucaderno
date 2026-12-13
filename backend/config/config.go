@@ -13,7 +13,8 @@ type Config struct {
 	Modelo         string // aulas, perguntas novas e chat
 	ModeloCorrecao string // correção das respostas escritas
 	NovosPorDia    int    // cards novos de aulas por dia
-	Banco          string // caminho do arquivo SQLite
+	Banco          string // arquivo SQLite, ou libsql://... para um banco no Turso
+	TokenTurso     string // token do banco no Turso
 	Host           string // 127.0.0.1 no PC; 0.0.0.0 dentro de um container
 	Porta          int
 	Login          string // auto, sim ou nao (pacote acesso)
@@ -61,6 +62,7 @@ func Ler() Config {
 		ModeloCorrecao: texto("MODELO_CORRECAO", modelo),
 		NovosPorDia:    numero("NOVOS_POR_DIA", 30),
 		Banco:          texto("BANCO", "estudos.db"),
+		TokenTurso:     texto("TURSO_TOKEN", ""),
 		Host:           texto("HOST", "127.0.0.1"),
 		Porta:          numero("PORTA", 8000),
 		Login:          texto("LOGIN", "auto"),

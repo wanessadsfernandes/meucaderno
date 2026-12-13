@@ -4,10 +4,12 @@
 package estudo
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 
-	_ "modernc.org/sqlite" // driver "sqlite" em Go puro (sem cgo)
+	_ "github.com/tursodatabase/libsql-client-go/libsql" // driver "libsql" (Turso) em Go puro
+	_ "modernc.org/sqlite"                               // driver "sqlite" em Go puro (sem cgo)
 )
 
 // ErrNaoEncontrado indica que o registro pedido não existe.
@@ -134,18 +136,47 @@ CREATE TABLE IF NOT EXISTS sessoes (
 
 // Abrir conecta ao arquivo SQLite (cria se não existir) e garante que as tabelas existem.
 func Abrir(caminho string, novosPorDia int) (*Banco, error) {
-	// Os _pragma valem para cada conexão do pool. _txlock=immediate pega a trava de escrita no
-	// início da transação, evitando "database is locked" com escritas simultâneas.
-	dsn := caminho + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate"
-	db, err := sql.Open("sqlite", dsn)
+	// busy_timeout e WAL valem para cada conexão do pool. _txlock=immediate pega a trava de escrita
+	// no início da transação, evitando "database is locked" com escritas simultâneas.
+	db, err := sql.Open("sqlite", caminho+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
-	if _, err := db.Exec(esquema); err != nil {
+	return preparar(db, novosPorDia)
+}
+
+// AbrirTurso conecta a um banco no Turso (url libsql://...). É SQLite também: o resto do pacote
+// não muda.
+func AbrirTurso(url, token string, novosPorDia int) (*Banco, error) {
+	db, err := sql.Open("libsql", url+"?authToken="+token)
+	if err != nil {
+		return nil, err
+	}
+	return preparar(db, novosPorDia)
+}
+
+// preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata
+// (tópico leva os cards, conversa leva as mensagens) dependem delas.
+func preparar(db *sql.DB, novosPorDia int) (*Banco, error) {
+	b := &Banco{db: db, novosPorDia: novosPorDia}
+	err := b.Transacao(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(esquema); err != nil {
+			return err
+		}
+		var ligadas bool
+		if err := tx.QueryRow("PRAGMA foreign_keys").Scan(&ligadas); err != nil {
+			return err
+		}
+		if !ligadas {
+			return errors.New("o banco não está aplicando as chaves estrangeiras")
+		}
+		return nil
+	})
+	if err != nil {
 		db.Close()
 		return nil, err
 	}
-	return &Banco{db: db, novosPorDia: novosPorDia}, nil
+	return b, nil
 }
 
 // Fechar libera o arquivo do banco.
@@ -156,7 +187,18 @@ func (b *Banco) NovosPorDia() int { return b.novosPorDia }
 
 // Transacao roda fn numa transação: confirma se fn devolver nil e desfaz se devolver erro.
 func (b *Banco) Transacao(fn func(tx *sql.Tx) error) error {
-	tx, err := b.db.Begin()
+	ctx := context.Background()
+	conn, err := b.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	// PRAGMA não vale dentro da transação, e o Turso esquece o da conexão quando ela volta ao pool:
+	// liga as chaves estrangeiras antes de cada uma.
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
