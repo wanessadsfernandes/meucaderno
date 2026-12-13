@@ -1,0 +1,23 @@
+services:
+  caderno:
+    build: .
+    image: meu-caderno
+    container_name: meu-caderno
+    # Só este computador acessa: o app não tem login.
+    ports:
+      - "127.0.0.1:8000:8000"
+    # ANTHROPIC_API_KEY, MODELO etc. vêm do .env. HOST, PORTA e BANCO ficam fixos na imagem.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      HOST: 0.0.0.0
+      PORTA: "8000"
+      BANCO: /data/estudos.db
+      TZ: America/Sao_Paulo
+    volumes:
+      - dados:/data
+    restart: unless-stopped
+
+volumes:
+  dados:

@@ -29,6 +29,8 @@ type TopicoEstado struct {
 	Status    string `json:"status"`
 	Devidos   int    `json:"devidos"`
 	Lista     string `json:"lista"` // "estudando", "dominados" ou "oculto" (regras.go)
+	// Escolhivel: dá para marcar o tópico na revisão escolhida (ativo e com cards).
+	Escolhivel bool `json:"escolhivel"`
 	// Preparando: a IA está escrevendo a aula e as perguntas agora (quem preenche é a API).
 	Preparando bool `json:"preparando,omitempty"`
 }
@@ -72,14 +74,15 @@ func (b *Banco) LerEstado(tx *sql.Tx) (*Estado, error) {
 
 	linhas, err = tx.Query(`
 		SELECT t.id, t.area_id, t.nome, COALESCE(t.descricao, ''), t.nivel, t.status,
-		       (SELECT COUNT(*) FROM cards c WHERE c.topico_id = t.id AND c.novo = 0 AND c.due < ?)
+		       (SELECT COUNT(*) FROM cards c WHERE c.topico_id = t.id AND c.novo = 0 AND c.due < ?),
+		       `+escolhivel+`
 		FROM topicos t ORDER BY t.id`, fimHoje)
 	if err != nil {
 		return nil, err
 	}
 	for linhas.Next() {
 		var t TopicoEstado
-		if err := linhas.Scan(&t.ID, &t.AreaID, &t.Nome, &t.Descricao, &t.Nivel, &t.Status, &t.Devidos); err != nil {
+		if err := linhas.Scan(&t.ID, &t.AreaID, &t.Nome, &t.Descricao, &t.Nivel, &t.Status, &t.Devidos, &t.Escolhivel); err != nil {
 			linhas.Close()
 			return nil, err
 		}

@@ -49,6 +49,9 @@ export const api = {
   salvarTrilha: (area, icone, itens) => pedir('/trilhas', { metodo: 'POST', corpo: { area, icone, itens } }),
   sessao: (topicoId) => pedir(topicoId ? `/sessao?topico_id=${topicoId}` : '/sessao'),
   desafios: (quantidade) => pedir('/sessao/desafios', { metodo: 'POST', corpo: quantidade ? { quantidade } : {} }),
+  // Revisão escolhida pela lateral: os cards, ou só a prévia { total, minutos } para a bandeja.
+  sessaoEscolhida: (topicos, quais) => pedir('/sessao/escolhida', { metodo: 'POST', corpo: { topicos, quais } }),
+  previaEscolhida: (topicos, quais) => pedir('/sessao/escolhida/previa', { metodo: 'POST', corpo: { topicos, quais } }),
   // Confere a alternativa escolhida (ou "não sei"): o backend diz se está certa e sugere a nota.
   conferir: (id, { escolha = null, naoSei = false }) =>
     pedir(`/cards/${id}/conferir`, { metodo: 'POST', corpo: { escolha, nao_sei: naoSei } }),

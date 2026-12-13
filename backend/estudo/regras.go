@@ -14,6 +14,8 @@ const (
 	NivelDominado = 4
 	// CardsPorPratica: quantos cards o "Praticar" de um tópico traz de uma vez.
 	CardsPorPratica = 15
+	// MaxCardsEscolhidos: teto da revisão escolhida pela lateral (escolhida.go).
+	MaxCardsEscolhidos = 30
 	// SegundosPorCard e MinutosMinimos: estimativa de tempo da revisão do dia.
 	SegundosPorCard = 42
 	MinutosMinimos  = 2

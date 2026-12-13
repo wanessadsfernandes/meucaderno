@@ -7,6 +7,7 @@ Roda no seu computador, sem login e sem nuvem. A revisão funciona offline; só 
 ## Funcionalidades
 
 - **Revisão do dia:** cards vencidos, cards novos das aulas e perguntas novas que a IA escreve sobre o que você já estudou.
+- **Revisão escolhida:** na lateral, "Escolher o que revisar" marca tópicos ou áreas inteiras (só inglês, por exemplo) e revisa os que vencem hoje, os que você mais erra ou todos, até 30 cards por vez. A revisão do dia continua igual.
 - **Nível por tópico (1 a 5):** as perguntas acompanham o nível e mudam de formato conforme ele sobe.
 - **Assunto novo:** a IA escreve uma aula curta (2 a 3 minutos de leitura) e as primeiras perguntas.
 - **Trilhas:** a partir de um objetivo, a IA sugere uma sequência de tópicos e prepara cada um em segundo plano.
@@ -54,6 +55,7 @@ stateDiagram-v2
   - As perguntas novas da IA são no máximo 4 por dia, uma por tópico, e só em tópicos que você ainda não praticou hoje.
   - Cada tópico ganha pergunta nova conforme o acerto nas últimas 10 respostas: abaixo de 60%, no dia seguinte; abaixo de 85%, em 3 dias; acima disso, em 7.
 - **Limite de novos:** os cards de aulas e trilhas respeitam `NOVOS_POR_DIA`; o que passar entra nos dias seguintes. Os cards do chat entram no dia seguinte e os de material na data escolhida (hoje ou amanhã), os dois fora desse limite.
+- **Revisão escolhida:** só entram cards já estudados dos tópicos marcados, no máximo 30: os que vencem hoje (por vencimento), os que você mais erra (com alguma resposta Errei ou Difícil; mais dias com erro primeiro) ou todos, embaralhados. Cards novos ficam de fora, então o limite de novos não muda, e as respostas contam como na revisão do dia (agenda do card, nível do tópico e dias seguidos).
 
 ## Como rodar
 
@@ -76,6 +78,36 @@ go build -o meu-caderno .
 ```
 
 Na primeira execução, o app cria o `.env` a partir do `.env.example`. Coloque sua chave em `ANTHROPIC_API_KEY` e abra o app de novo. Sem a chave, a revisão funciona normalmente; só as partes de IA ficam paradas.
+
+### Com Docker
+
+Só precisa do [Docker](https://www.docker.com/) e de um `.env` com a sua chave (copie o `.env.example`).
+
+```bash
+docker compose up -d --build        # gera a imagem e sobe em segundo plano
+```
+
+Abra http://localhost:8000. O container volta sozinho quando o Docker inicia, até você rodar `docker compose down`.
+
+- **Dados:** o banco fica no volume `dados` (`/data/estudos.db` dentro do container) e sobrevive a `down`, rebuild e atualização. Só `docker compose down -v` apaga.
+- **Fuso:** o "dia" de estudo segue `TZ=America/Sao_Paulo`, definido no `compose.yaml`. Troque se morar em outro fuso.
+- **Acesso:** a porta fica presa a `127.0.0.1`, porque o app não tem login. Só este computador abre o app.
+
+Comandos do dia a dia:
+
+```bash
+docker compose logs -f                                  # ver o que o app está fazendo
+docker compose up -d --build                            # atualizar depois de mudar o código
+docker compose cp caderno:/data/estudos.db backup.db    # backup (com o app parado: docker compose stop)
+```
+
+Para levar o progresso que você já tem no `estudos.db` local, feche o `meu-caderno.exe` antes e rode:
+
+```bash
+docker compose up --no-start
+docker compose cp estudos.db caderno:/data/estudos.db
+docker compose start
+```
 
 ## Desenvolvimento
 
@@ -134,6 +166,8 @@ frontend/src/
   components/         uma tela ou peça por arquivo (Sessao, Ficha, Teoria, Chat, Desempenho…)
   styles/app.css      estilos
 iniciar.bat           gera o frontend, compila e roda
+Dockerfile            imagem em 3 etapas: frontend (Node), executável (Go) e imagem final mínima
+compose.yaml          sobe o container com o volume dos dados
 ```
 
 Bibliotecas principais: [anthropic-sdk-go](https://github.com/anthropics/anthropic-sdk-go), [go-fsrs](https://github.com/open-spaced-repetition/go-fsrs), [modernc.org/sqlite](https://pkg.go.dev/modernc.org/sqlite), React 19, Vite e [lucide-react](https://lucide.dev).
