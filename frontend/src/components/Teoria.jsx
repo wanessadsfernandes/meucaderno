@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { ArrowLeft, Lock, Sparkles } from 'lucide-react'
 import { api } from '../api'
 import { corDaArea } from '../util'
+import Markdown from './Markdown'
 import { IconeArea, Pontos } from './Pecas'
 
 /** Aula do tópico do card da tela, no painel da direita (acompanha o card).
@@ -54,7 +53,7 @@ export default function Teoria({ card, onVoltar, onPedirIA }) {
         )}
         {atual?.falhou && <p className="teoria-vazia">Não deu para abrir a teoria agora: {atual.falhou}</p>}
         {topico?.aula && (
-          <div className="md"><ReactMarkdown remarkPlugins={[remarkGfm]}>{topico.aula}</ReactMarkdown></div>
+          <div className="md"><Markdown>{topico.aula}</Markdown></div>
         )}
         {topico && !topico.aula && (
           <div className="teoria-vazia">

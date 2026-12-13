@@ -1,9 +1,8 @@
 import { useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { RotateCcw, Sparkles, Target } from 'lucide-react'
 import { api } from '../api'
 import { corDaArea, NOME_NIVEL, plural } from '../util'
+import Markdown from './Markdown'
 import { Cantos, IconeArea, Nivel, Pontos } from './Pecas'
 
 /** Mini-aula de um tópico (assunto novo, vindo de uma trilha ou já estudado) e o atalho para praticar. */
@@ -54,7 +53,7 @@ export default function Aula({ tela, onPraticar, onExplicar, onExcluido, onErro 
       {t.aula ? (
         <div className="md">
           <h2 className="titulo-aula">{t.nome}</h2>
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{t.aula}</ReactMarkdown>
+          <Markdown>{t.aula}</Markdown>
         </div>
       ) : (
         <p style={{ paddingTop: 'var(--pauta)', margin: 0 }}>

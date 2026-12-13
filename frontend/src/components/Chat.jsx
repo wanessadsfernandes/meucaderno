@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
 import { Check, CircleAlert, History, Plus, Send, X } from 'lucide-react'
 import { api, conversar } from '../api'
 import { corDaArea, hora, nomeDoDia } from '../util'
+import Markdown from './Markdown'
 import { Ilus, Pontos } from './Pecas'
 import Historico from './Historico'
 import Teoria from './Teoria'
@@ -284,7 +283,7 @@ function MensagemIa({ m, onRemover }) {
   return (
     <>
       <div className="msg ia md">
-        {m.texto ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.texto}</ReactMarkdown> : <span className="digitando"><Pontos />Pensando…</span>}
+        {m.texto ? <Markdown>{m.texto}</Markdown> : <span className="digitando"><Pontos />Pensando…</span>}
         <AvisoCards m={m} onRemover={onRemover} />
       </div>
       {m.erro && <div className="msg erro" role="alert"><CircleAlert className="ic" aria-hidden="true" />{m.erro}</div>}
