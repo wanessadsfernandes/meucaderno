@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { BookOpen, Cloud, Code, Database, Languages, Network, Shield, Terminal } from 'lucide-react'
 import { NOME_NIVEL } from '../util'
 import { SVG } from '../ilustracoes'
@@ -28,6 +29,13 @@ export function Ilus({ nome, className = '' }) {
 /** Os cantos dourados de uma carta (os dois de cima, ou os quatro). */
 export function Cantos({ quantos = 4 }) {
   return ['c1', 'c2', 'c3', 'c4'].slice(0, quantos).map((c) => <Ilus key={c} nome="canto" className={`canto ${c}`} />)
+}
+
+/** Caixa de marcar com o estado "parcial" (área com só alguns tópicos marcados). */
+export function Caixa({ marcado, parcial = false, ...resto }) {
+  const ref = useRef(null)
+  useEffect(() => { ref.current.indeterminate = parcial }, [parcial])
+  return <input ref={ref} type="checkbox" checked={marcado} {...resto} />
 }
 
 export function Pontos() {

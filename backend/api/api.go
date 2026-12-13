@@ -52,6 +52,8 @@ func Novo(banco *estudo.Banco, cliente IA, frontend fs.FS) http.Handler {
 	mux.Handle("POST /api/trilhas", rota(s.salvarTrilha))
 	mux.Handle("GET /api/sessao", rota(s.sessao))
 	mux.Handle("POST /api/sessao/desafios", rota(s.gerarDesafios))
+	mux.Handle("POST /api/sessao/escolhida", rota(s.sessaoEscolhida))
+	mux.Handle("POST /api/sessao/escolhida/previa", rota(s.previaEscolhida))
 	mux.Handle("POST /api/cards/{id}/conferir", rota(s.conferir))
 	mux.Handle("GET /api/cards/{id}/teoria", rota(s.teoriaDoCard))
 	mux.Handle("POST /api/cards/{id}/corrigir", rota(s.corrigir))
