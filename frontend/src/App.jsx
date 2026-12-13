@@ -15,7 +15,8 @@ import { Contador, Ilus } from './components/Pecas'
 const hojePorExtenso = () =>
   new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
 
-export default function App() {
+/** menuConta: o menu do login no canto da barra (null com o login desligado). */
+export default function App({ menuConta }) {
   const [estado, setEstado] = useState(null)
   const [vista, setVista] = useState('hoje') // hoje | desempenho
   const [tela, setTela] = useState({ tipo: 'inicio' })
@@ -150,6 +151,7 @@ export default function App() {
                 <Ilus nome="vela-mini" />{sequencia} {sequencia === 1 ? 'dia seguido' : 'dias seguidos'}
               </span>
             )}
+            {menuConta}
           </div>
         </div>
 

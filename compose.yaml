@@ -3,7 +3,7 @@ services:
     build: .
     image: meu-caderno
     container_name: meu-caderno
-    # Só este computador acessa: o app não tem login.
+    # Só este computador acessa: a porta fica presa ao 127.0.0.1.
     ports:
       - "127.0.0.1:8000:8000"
     # ANTHROPIC_API_KEY, MODELO etc. vêm do .env. HOST, PORTA e BANCO ficam fixos na imagem.
@@ -11,6 +11,9 @@ services:
       - path: .env
         required: false
     environment:
+      # Com HOST=0.0.0.0 (dentro do container) o login vale, pelo LOGIN=auto: o código do primeiro
+      # acesso aparece em "docker compose logs". Para usar só neste computador, sem senha, descomente:
+      # LOGIN: nao
       HOST: 0.0.0.0
       PORTA: "8000"
       BANCO: /data/estudos.db

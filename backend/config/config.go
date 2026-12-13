@@ -16,6 +16,9 @@ type Config struct {
 	Banco          string // caminho do arquivo SQLite
 	Host           string // 127.0.0.1 no PC; 0.0.0.0 dentro de um container
 	Porta          int
+	Login          string // auto, sim ou nao (pacote acesso)
+	AtrasDeProxy   bool   // IP e HTTPS vêm dos cabeçalhos X-Forwarded-* (Render)
+	RedefinirSenha bool   // apaga a senha ao subir, para criar outra com um código novo
 }
 
 // CarregarEnv lê um arquivo no formato CHAVE=valor e coloca cada par nas variáveis de ambiente.
@@ -60,6 +63,9 @@ func Ler() Config {
 		Banco:          texto("BANCO", "estudos.db"),
 		Host:           texto("HOST", "127.0.0.1"),
 		Porta:          numero("PORTA", 8000),
+		Login:          texto("LOGIN", "auto"),
+		AtrasDeProxy:   ligado("ATRAS_DE_PROXY"),
+		RedefinirSenha: ligado("REDEFINIR_SENHA"),
 	}
 }
 
@@ -76,4 +82,10 @@ func numero(chave string, padrao int) int {
 		return padrao
 	}
 	return n
+}
+
+// ligado aceita 1, true, t e as variações de caixa (strconv.ParseBool).
+func ligado(chave string) bool {
+	v, _ := strconv.ParseBool(strings.TrimSpace(os.Getenv(chave)))
+	return v
 }

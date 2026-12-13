@@ -4,14 +4,48 @@
 export const semInternet = () => typeof navigator !== 'undefined' && navigator.onLine === false
 
 /** Erro de um pedido. `offline`: a IA ficou sem internet, dá para seguir sem ela.
- *  `status`: código HTTP (403 = o backend não deixa; a mensagem já explica o motivo). */
+ *  `status`: código HTTP (403 = o backend não deixa; a mensagem já explica o motivo).
+ *  `corpo`: o JSON do erro (as telas de login leem `campo`, `tentativas` e `espera`). */
 export class ErroAPI extends Error {
-  constructor(mensagem, offline = false, status = 0) {
+  constructor(mensagem, offline = false, status = 0, corpo = {}) {
     super(mensagem)
     this.offline = offline
     this.status = status
+    this.corpo = corpo
   }
 }
+
+// Sessão que acabou no meio do uso (401 com "login"): o App mostra o login por cima da tela e os
+// pedidos esperam; depois de entrar, eles são repetidos e tudo continua de onde estava.
+const ouvintesDaSessao = new Set()
+let reentrada = null
+
+/** Avisa quando a sessão acabar. Devolve a função que para de avisar. */
+export function aoTerminarSessao(fn) {
+  ouvintesDaSessao.add(fn)
+  return () => ouvintesDaSessao.delete(fn)
+}
+
+/** Depois de entrar de novo (`entrou`), repete os pedidos que esperavam; senão, eles falham. */
+export function retomarSessao(entrou) {
+  const r = reentrada
+  reentrada = null
+  if (entrou) r?.continuar()
+  else r?.desistir(new ErroAPI('Sua sessão terminou. Entre de novo para continuar.', false, 401))
+}
+
+function esperarLogin() {
+  if (!reentrada) {
+    let continuar, desistir
+    const promessa = new Promise((sim, nao) => { continuar = sim; desistir = nao })
+    reentrada = { promessa, continuar, desistir }
+    ouvintesDaSessao.forEach((fn) => fn())
+  }
+  return reentrada.promessa
+}
+
+const lerErro = (r) => r.json().then((d) => d ?? {}, () => ({}))
+const pedeLogin = (r, dados) => r.status === 401 && dados.login === true
 
 async function pedir(caminho, { metodo = 'GET', corpo } = {}) {
   // FormData (formulário com arquivo) vai como está: o navegador monta o multipart e o cabeçalho.
@@ -27,16 +61,27 @@ async function pedir(caminho, { metodo = 'GET', corpo } = {}) {
     throw new ErroAPI('Não consegui falar com o servidor. Ele está rodando? (iniciar.bat)')
   }
   if (!r.ok) {
-    let msg = `O servidor respondeu com erro ${r.status}.`
-    let offline = false
-    try {
-      const dados = await r.json()
-      if (typeof dados.detail === 'string') msg = dados.detail
-      offline = dados.offline === true
-    } catch { /* corpo sem JSON */ }
-    throw new ErroAPI(msg, offline, r.status)
+    const dados = await lerErro(r)
+    if (pedeLogin(r, dados)) {
+      await esperarLogin()
+      return pedir(caminho, { metodo, corpo })
+    }
+    const msg = typeof dados.detail === 'string' ? dados.detail : `O servidor respondeu com erro ${r.status}.`
+    throw new ErroAPI(msg, dados.offline === true, r.status, dados)
   }
   return r.json()
+}
+
+/** Login de conta única: as telas de entrar e o menu da conta. */
+export const acesso = {
+  estado: () => pedir('/acesso'),
+  criar: (codigo, senha, repetir, lembrar) => pedir('/acesso/criar', { metodo: 'POST', corpo: { codigo, senha, repetir, lembrar } }),
+  entrar: (senha, lembrar) => pedir('/acesso/entrar', { metodo: 'POST', corpo: { senha, lembrar } }),
+  sair: () => pedir('/acesso/sair', { metodo: 'POST' }),
+  trocarSenha: (atual, nova, repetir) => pedir('/acesso/senha', { metodo: 'POST', corpo: { atual, nova, repetir } }),
+  aparelhos: () => pedir('/acesso/aparelhos'),
+  desconectar: (id) => pedir(`/acesso/aparelhos/${id}`, { metodo: 'DELETE' }),
+  sairDeTodos: () => pedir('/acesso/sair-de-todos', { metodo: 'POST' }),
 }
 
 export const api = {
@@ -87,9 +132,16 @@ export async function conversar({ mensagens, cardId, conversaId }, { aoAbrir, ao
     return { texto: '', erro: 'Não consegui falar com o servidor. Ele está rodando?' }
   }
   if (!r.ok || !r.body) {
-    let erro = `O servidor respondeu com erro ${r.status}.`
-    try { erro = (await r.json()).detail ?? erro } catch { /* corpo sem JSON */ }
-    return { texto: '', erro, status: r.status }
+    const dados = await lerErro(r)
+    if (pedeLogin(r, dados)) {
+      try {
+        await esperarLogin()
+      } catch (e) {
+        return { texto: '', erro: e.message, status: 401 }
+      }
+      return conversar({ mensagens, cardId, conversaId }, { aoAbrir, aoReceber })
+    }
+    return { texto: '', erro: dados.detail ?? `O servidor respondeu com erro ${r.status}.`, status: r.status }
   }
   aoAbrir?.({ conversaId: Number(r.headers.get('X-Conversa-Id')), mensagemId: Number(r.headers.get('X-Mensagem-Id')) })
 

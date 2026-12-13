@@ -15,9 +15,10 @@ import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import './styles/app.css'
 import App from './App.jsx'
+import Acesso from './components/Acesso.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <App />
+    <Acesso>{(menuConta) => <App menuConta={menuConta} />}</Acesso>
   </StrictMode>,
 )
