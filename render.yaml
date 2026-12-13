@@ -1,0 +1,18 @@
+# Blueprint do Render: o app em Docker, com o banco no Turso (README, "No Render, com o banco no Turso").
+services:
+  - type: web
+    name: meu-caderno
+    runtime: docker
+    plan: free
+    region: virginia
+    envVars:
+      - key: PORT # porta em que o Render procura o app (a PORTA da imagem)
+        value: "8000"
+      - key: ATRAS_DE_PROXY
+        value: "1"
+      - key: BANCO
+        sync: false
+      - key: TURSO_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false

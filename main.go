@@ -54,7 +54,7 @@ func rodar(dev, abrir bool) error {
 	}
 	cfg := config.Ler()
 
-	banco, err := estudo.Abrir(cfg.Banco, cfg.NovosPorDia)
+	banco, err := abrirBanco(cfg)
 	if err != nil {
 		return fmt.Errorf("abrindo o banco %s: %w", cfg.Banco, err)
 	}
@@ -118,6 +118,14 @@ func rodar(dev, abrir bool) error {
 }
 
 // prepararLogin decide se o login vale e, no primeiro acesso, escreve o código no log.
+// abrirBanco usa o Turso quando BANCO é um endereço libsql:// e o arquivo local nos outros casos.
+func abrirBanco(cfg config.Config) (*estudo.Banco, error) {
+	if strings.HasPrefix(cfg.Banco, "libsql://") {
+		return estudo.AbrirTurso(cfg.Banco, cfg.TokenTurso, cfg.NovosPorDia)
+	}
+	return estudo.Abrir(cfg.Banco, cfg.NovosPorDia)
+}
+
 func prepararLogin(cfg config.Config, banco *estudo.Banco) (*acesso.Acesso, error) {
 	exposto := acesso.Exposto(cfg.Host, cfg.AtrasDeProxy)
 	valendo, err := acesso.LoginValendo(cfg.Login, exposto)

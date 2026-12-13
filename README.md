@@ -110,6 +110,24 @@ docker compose cp estudos.db caderno:/data/estudos.db
 docker compose start
 ```
 
+### No Render, com o banco no Turso
+
+O plano gratuito do Render não guarda arquivos entre um deploy e outro, então lá o banco fica no [Turso](https://turso.tech), que é SQLite na nuvem: o código é o mesmo, só muda a conexão.
+
+1. **Banco:** crie a conta no Turso e instale o CLI (no Windows, dentro do WSL). Para começar com o progresso que você já tem, pare o app e importe o arquivo (o nome do banco vem do nome do arquivo):
+
+   ```bash
+   turso db import estudos.db
+   turso db show estudos --url        # BANCO
+   turso db tokens create estudos     # TURSO_TOKEN
+   ```
+
+   Para começar do zero, `turso db create estudos` no lugar do import.
+2. **Serviço:** no Render, **New → Blueprint** e escolha este repositório. O `render.yaml` cria o serviço em Docker e pede `BANCO`, `TURSO_TOKEN` e `ANTHROPIC_API_KEY`.
+3. **Primeiro acesso:** o código para criar a senha aparece nos logs do serviço (veja [Login e uso online](#login-e-uso-online)).
+
+No plano gratuito o serviço dorme depois de 15 minutos sem uso e leva cerca de um minuto para acordar. Os dados não se perdem, porque ficam no Turso.
+
 ## Desenvolvimento
 
 ```bat
@@ -131,7 +149,8 @@ npm --prefix frontend run lint      # lint do frontend
 | `MODELO` | `claude-opus-5-5` | Aulas, perguntas novas e chat |
 | `MODELO_CORRECAO` | igual a `MODELO` | Correção das respostas escritas (pode ser um modelo mais barato, como `claude-haiku-5-5`) |
 | `NOVOS_POR_DIA` | `30` | Cards novos de aulas e trilhas por dia |
-| `BANCO` | `estudos.db` | Arquivo do banco SQLite |
+| `BANCO` | `estudos.db` | Arquivo do banco SQLite, ou o endereço `libsql://...` de um banco no Turso |
+| `TURSO_TOKEN` | (vazio) | Token do banco no Turso, quando `BANCO` é `libsql://` |
 | `HOST` / `PORTA` | `127.0.0.1` / `8000` | Endereço do servidor (`0.0.0.0` dentro de um container) |
 | `LOGIN` | `auto` | Quando o app pede senha: `auto` se o `HOST` não for `127.0.0.1`/`localhost` ou se `ATRAS_DE_PROXY` estiver ligado, `sim` sempre, `nao` nunca |
 | `ATRAS_DE_PROXY` | desligado | `1` atrás de um proxy HTTPS (Render, túnel): o IP de quem acessa e o HTTPS vêm dos cabeçalhos `X-Forwarded-*`, e o `LOGIN=auto` passa a pedir senha |
@@ -193,9 +212,9 @@ Bibliotecas principais: [anthropic-sdk-go](https://github.com/anthropics/anthrop
 
 ## Dados
 
-Todo o progresso fica no `estudos.db`, na pasta onde o app roda. Para fazer backup, copie esse arquivo com o app fechado.
+Todo o progresso fica no `estudos.db`, na pasta onde o app roda. Para fazer backup, copie esse arquivo com o app fechado. Com o banco no Turso, o backup é `turso db export estudos`.
 
-Só os pedidos à IA saem do computador, com o texto necessário para cada tarefa: o assunto, a pergunta e a sua resposta, a conversa do chat ou o material enviado. O banco nunca é enviado, e o arquivo de material não fica guardado (só os cards gerados).
+Rodando no computador, só os pedidos à IA saem dele, com o texto necessário para cada tarefa: o assunto, a pergunta e a sua resposta, a conversa do chat ou o material enviado. O arquivo de material não fica guardado (só os cards gerados). Com o banco no Turso, os dados ficam também lá.
 
 ## Histórico
 
