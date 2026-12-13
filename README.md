@@ -90,7 +90,7 @@ docker compose up -d --build        # gera a imagem e sobe em segundo plano
 
 Abra http://localhost:8000. O container volta sozinho quando o Docker inicia, até você rodar `docker compose down`.
 
-- **Dados:** o banco fica no volume `dados` (`/data/estudos.db` dentro do container) e sobrevive a `down`, rebuild e atualização. Só `docker compose down -v` apaga.
+- **Dados:** o banco fica no volume `dados` (`/data/estudos.db` dentro do container) e sobrevive a `down`, rebuild e atualização. Só `docker compose down -v` apaga. Com `BANCO=libsql://...` e `TURSO_TOKEN` no `.env`, o container usa o banco do Turso, o mesmo do Render.
 - **Fuso:** o "dia" de estudo segue `TZ=America/Sao_Paulo`, definido no `compose.yaml`. Troque se morar em outro fuso.
 - **Acesso:** a porta fica presa a `127.0.0.1`, então só este computador abre o app. Dentro do container o `HOST` é `0.0.0.0`, por isso o login vale: o código do primeiro acesso aparece em `docker compose logs`. Para usar sem senha só neste computador, descomente `LOGIN: nao` no `compose.yaml`.
 
