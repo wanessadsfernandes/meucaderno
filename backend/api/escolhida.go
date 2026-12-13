@@ -47,7 +47,7 @@ func (s *Servidor) escolhida(w http.ResponseWriter, r *http.Request, fn func(tx 
 		return err
 	})
 	if errors.Is(err, estudo.ErrInvalido) {
-		return invalido("Algum tópico marcado não existe ou ainda não tem cards.")
+		return invalido("Algum tópico marcado não existe ou ainda não tem cards estudados.")
 	}
 	if err != nil {
 		return err

@@ -29,7 +29,7 @@ type TopicoEstado struct {
 	Status    string `json:"status"`
 	Devidos   int    `json:"devidos"`
 	Lista     string `json:"lista"` // "estudando", "dominados" ou "oculto" (regras.go)
-	// Escolhivel: dá para marcar o tópico na revisão escolhida (ativo e com cards).
+	// Escolhivel: dá para marcar o tópico na revisão escolhida (ativo e com algum card já estudado).
 	Escolhivel bool `json:"escolhivel"`
 	// Preparando: a IA está escrevendo a aula e as perguntas agora (quem preenche é a API).
 	Preparando bool `json:"preparando,omitempty"`

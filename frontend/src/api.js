@@ -19,6 +19,7 @@ export class ErroAPI extends Error {
 // pedidos esperam; depois de entrar, eles são repetidos e tudo continua de onde estava.
 const ouvintesDaSessao = new Set()
 let reentrada = null
+let logins = 0 // sobe a cada login de novo: o 401 de um pedido enviado antes dele só repete o pedido
 
 /** Avisa quando a sessão acabar. Devolve a função que para de avisar. */
 export function aoTerminarSessao(fn) {
@@ -30,11 +31,16 @@ export function aoTerminarSessao(fn) {
 export function retomarSessao(entrou) {
   const r = reentrada
   reentrada = null
-  if (entrou) r?.continuar()
-  else r?.desistir(new ErroAPI('Sua sessão terminou. Entre de novo para continuar.', false, 401))
+  if (!entrou) {
+    r?.desistir(new ErroAPI('Sua sessão terminou. Entre de novo para continuar.', false, 401))
+    return
+  }
+  logins++
+  r?.continuar()
 }
 
-function esperarLogin() {
+function esperarLogin(desde) {
+  if (desde !== logins) return Promise.resolve()
   if (!reentrada) {
     let continuar, desistir
     const promessa = new Promise((sim, nao) => { continuar = sim; desistir = nao })
@@ -50,6 +56,7 @@ const pedeLogin = (r, dados) => r.status === 401 && dados.login === true
 async function pedir(caminho, { metodo = 'GET', corpo } = {}) {
   // FormData (formulário com arquivo) vai como está: o navegador monta o multipart e o cabeçalho.
   const formulario = corpo instanceof FormData
+  const desde = logins
   let r
   try {
     r = await fetch(`/api${caminho}`, {
@@ -63,7 +70,7 @@ async function pedir(caminho, { metodo = 'GET', corpo } = {}) {
   if (!r.ok) {
     const dados = await lerErro(r)
     if (pedeLogin(r, dados)) {
-      await esperarLogin()
+      await esperarLogin(desde)
       return pedir(caminho, { metodo, corpo })
     }
     const msg = typeof dados.detail === 'string' ? dados.detail : `O servidor respondeu com erro ${r.status}.`
@@ -124,6 +131,7 @@ const ERRO_CHAT = '\x1e'
 /** Envia a conversa em streaming: aoAbrir recebe os ids gravados, aoReceber(texto, erro) cada pedaço.
  *  conversaId 0/null começa uma conversa nova. Devolve { texto, erro } no fim. */
 export async function conversar({ mensagens, cardId, conversaId }, { aoAbrir, aoReceber }) {
+  const desde = logins
   let r
   try {
     r = await fetch('/api/chat', {
@@ -138,7 +146,7 @@ export async function conversar({ mensagens, cardId, conversaId }, { aoAbrir, ao
     const dados = await lerErro(r)
     if (pedeLogin(r, dados)) {
       try {
-        await esperarLogin()
+        await esperarLogin(desde)
       } catch (e) {
         return { texto: '', erro: e.message, status: 401 }
       }

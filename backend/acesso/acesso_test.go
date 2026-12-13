@@ -45,25 +45,43 @@ func recusa(t *testing.T, err error, quer Motivo) *Recusa {
 
 func TestLoginValendo(t *testing.T) {
 	casos := []struct {
-		modo, host string
-		quer       bool
+		modo    string
+		exposto bool
+		quer    bool
 	}{
-		{"auto", "127.0.0.1", false},
-		{"auto", "localhost", false},
-		{"auto", "::1", false},
-		{"auto", "0.0.0.0", true},
-		{"auto", "192.168.0.10", true},
-		{"sim", "127.0.0.1", true},
-		{"nao", "0.0.0.0", false},
-		{"Não", "0.0.0.0", false},
+		{"auto", false, false},
+		{"auto", true, true},
+		{"sim", false, true},
+		{"nao", true, false},
+		{"Não", true, false},
 	}
 	for _, c := range casos {
-		if valendo, err := LoginValendo(c.modo, c.host); err != nil || valendo != c.quer {
-			t.Errorf("LOGIN=%s HOST=%s: %v, %v; queria %v", c.modo, c.host, valendo, err, c.quer)
+		if valendo, err := LoginValendo(c.modo, c.exposto); err != nil || valendo != c.quer {
+			t.Errorf("LOGIN=%s exposto=%v: %v, %v; queria %v", c.modo, c.exposto, valendo, err, c.quer)
 		}
 	}
-	if _, err := LoginValendo("talvez", "127.0.0.1"); err == nil {
+	if _, err := LoginValendo("talvez", false); err == nil {
 		t.Error("LOGIN inválido devia impedir o app de subir")
+	}
+}
+
+func TestExposto(t *testing.T) {
+	casos := []struct {
+		host  string
+		proxy bool
+		quer  bool
+	}{
+		{"127.0.0.1", false, false},
+		{"localhost", false, false},
+		{"::1", false, false},
+		{"0.0.0.0", false, true},
+		{"192.168.0.10", false, true},
+		{"127.0.0.1", true, true}, // túnel ou proxy na frente de um HOST local
+	}
+	for _, c := range casos {
+		if got := Exposto(c.host, c.proxy); got != c.quer {
+			t.Errorf("HOST=%s ATRAS_DE_PROXY=%v: %v, queria %v", c.host, c.proxy, got, c.quer)
+		}
 	}
 }
 
@@ -168,7 +186,10 @@ func TestPrimeiroAcessoEEntrar(t *testing.T) {
 	pc := Navegador{IP: "10.0.0.1", UserAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36 Edg/131.0"}
 
 	recusa(t, func() error { _, err := a.Entrar(pc, "qualquer coisa"); return err }(), Conflito)
-	r := recusa(t, func() error { _, err := a.Criar(pc, "LUA-0000-SOL", "lua-cheia-no-mar", "lua-cheia-no-mar"); return err }(), Incorreto)
+	r := recusa(t, func() error {
+		_, err := a.Criar(pc, "LUA-0000-SOL", "lua-cheia-no-mar", "lua-cheia-no-mar")
+		return err
+	}(), Incorreto)
 	if r.Campo != "codigo" || r.Restam != 4 {
 		t.Errorf("código errado: %+v", r)
 	}

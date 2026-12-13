@@ -133,8 +133,8 @@ npm --prefix frontend run lint      # lint do frontend
 | `NOVOS_POR_DIA` | `30` | Cards novos de aulas e trilhas por dia |
 | `BANCO` | `estudos.db` | Arquivo do banco SQLite |
 | `HOST` / `PORTA` | `127.0.0.1` / `8000` | Endereço do servidor (`0.0.0.0` dentro de um container) |
-| `LOGIN` | `auto` | Quando o app pede senha: `auto` só se o `HOST` não for `127.0.0.1`/`localhost`, `sim` sempre, `nao` nunca |
-| `ATRAS_DE_PROXY` | desligado | `1` atrás de um proxy HTTPS (Render): o IP de quem acessa e o HTTPS vêm dos cabeçalhos `X-Forwarded-*` |
+| `LOGIN` | `auto` | Quando o app pede senha: `auto` se o `HOST` não for `127.0.0.1`/`localhost` ou se `ATRAS_DE_PROXY` estiver ligado, `sim` sempre, `nao` nunca |
+| `ATRAS_DE_PROXY` | desligado | `1` atrás de um proxy HTTPS (Render, túnel): o IP de quem acessa e o HTTPS vêm dos cabeçalhos `X-Forwarded-*`, e o `LOGIN=auto` passa a pedir senha |
 | `REDEFINIR_SENHA` | desligado | `1` apaga a senha e desconecta todos os aparelhos ao subir; tire depois de criar a senha nova |
 
 Uma variável que já existe no ambiente vence o `.env`.

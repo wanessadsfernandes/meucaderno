@@ -119,12 +119,13 @@ func rodar(dev, abrir bool) error {
 
 // prepararLogin decide se o login vale e, no primeiro acesso, escreve o código no log.
 func prepararLogin(cfg config.Config, banco *estudo.Banco) (*acesso.Acesso, error) {
-	valendo, err := acesso.LoginValendo(cfg.Login, cfg.Host)
+	exposto := acesso.Exposto(cfg.Host, cfg.AtrasDeProxy)
+	valendo, err := acesso.LoginValendo(cfg.Login, exposto)
 	if err != nil {
 		return nil, err
 	}
-	if !valendo && !acesso.Local(cfg.Host) {
-		log.Printf("Aviso: login desligado (LOGIN=%s) com HOST=%s: quem alcançar este endereço abre o caderno sem senha.", cfg.Login, cfg.Host)
+	if !valendo && exposto {
+		log.Printf("Aviso: login desligado (LOGIN=%s) com o app exposto (HOST=%s, ATRAS_DE_PROXY=%t): quem alcançar este endereço abre o caderno sem senha.", cfg.Login, cfg.Host, cfg.AtrasDeProxy)
 	}
 	if cfg.RedefinirSenha {
 		if err := acesso.Redefinir(banco); err != nil {

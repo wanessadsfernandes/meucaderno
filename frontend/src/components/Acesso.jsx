@@ -22,10 +22,13 @@ export default function Acesso({ children }) {
   useEffect(carregar, [carregar])
   useEffect(() => aoTerminarSessao(() => setExpirou(true)), [])
 
-  if (!estado) return null
-  if (estado.login_ativo && !estado.logado) return <TelaLogin estado={estado} onEntrou={setEstado} onRecarregar={carregar} />
-
   const continuar = (entrou) => { setExpirou(false); retomarSessao(entrou) }
+  // Entrou pela tela cheia: um pedido que ficou esperando o login segue junto, sem a janela por cima.
+  const entrouNaTela = (novo) => { setEstado(novo); continuar(true) }
+
+  if (!estado) return null
+  if (estado.login_ativo && !estado.logado) return <TelaLogin estado={estado} onEntrou={entrouNaTela} onRecarregar={carregar} />
+
   return (
     <>
       <div className="acesso-app" inert={expirou || undefined}>
@@ -48,7 +51,7 @@ function TelaLogin({ estado, onEntrou, onRecarregar }) {
           <Cantos />
           {espera > 0 ? <Bloqueado segundos={espera} onFim={fimDaPausa} />
             : estado.senha_criada ? <Entrar onEntrou={onEntrou} onPausa={setEspera} />
-              : <PrimeiroAcesso regras={estado.regras_senha} onEntrou={onEntrou} onPausa={setEspera} />}
+              : <PrimeiroAcesso regras={estado.regras_senha} onEntrou={onEntrou} onPausa={setEspera} onRecarregar={onRecarregar} />}
         </section>
       </div>
       <Ilus nome="jardim" className="login-jardim" />
@@ -144,7 +147,7 @@ function Bloqueado({ segundos, onFim }) {
   )
 }
 
-function PrimeiroAcesso({ regras, onEntrou, onPausa }) {
+function PrimeiroAcesso({ regras, onEntrou, onPausa, onRecarregar }) {
   const [codigo, setCodigo] = useState('')
   const [senha, setSenha] = useState('')
   const [repetir, setRepetir] = useState('')
@@ -160,6 +163,7 @@ function PrimeiroAcesso({ regras, onEntrou, onPausa }) {
       onEntrou(await acesso.criar(codigo, senha, repetir, lembrar))
     } catch (err) {
       if (err.corpo?.espera) onPausa(err.corpo.espera)
+      else if (err.status === 409) onRecarregar() // a senha já foi criada em outro aparelho: vai para "entrar"
       else setErro({ texto: err.message, campo: err.corpo?.campo })
       setEnviando(false)
     }

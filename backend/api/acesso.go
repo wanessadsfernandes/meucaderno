@@ -78,14 +78,7 @@ func (l *login) exigirSessao(app http.Handler) http.Handler {
 	if !l.acesso.Ativo() {
 		return app
 	}
-	return rota(func(w http.ResponseWriter, r *http.Request) error {
-		s, err := l.acesso.Sessao(lerToken(r))
-		if err != nil {
-			return err
-		}
-		if s == nil {
-			return semSessao(w)
-		}
+	return l.logado(func(w http.ResponseWriter, r *http.Request, _ *acesso.Sessao) error {
 		app.ServeHTTP(w, r)
 		return nil
 	})

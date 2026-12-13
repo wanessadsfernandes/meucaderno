@@ -260,7 +260,7 @@ func TestAtrasDoProxy(t *testing.T) {
 func TestSemLoginNoComputador(t *testing.T) {
 	for _, modo := range []string{"nao", "auto"} {
 		t.Run(modo, func(t *testing.T) {
-			valendo, err := acesso.LoginValendo(modo, "127.0.0.1")
+			valendo, err := acesso.LoginValendo(modo, acesso.Exposto("127.0.0.1", false))
 			if err != nil || valendo {
 				t.Fatalf("LOGIN=%s no 127.0.0.1: %v, %v", modo, valendo, err)
 			}

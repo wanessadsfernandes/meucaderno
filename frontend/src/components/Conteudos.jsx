@@ -50,7 +50,7 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
     onRevisarEscolhida(cards, { nomes: escolhidos.map((t) => t.nome), quais })
   }
 
-  function cabecalhoDaArea(a, daArea) {
+  function cabecalhoDaArea(a, daArea, secao) {
     const icone = <span className="icone-area"><IconeArea nome={a.icone} /></span>
     if (!escolhendo) return <div className="area-cab">{icone}{a.nome}</div>
     const ids = daArea.filter((t) => t.escolhivel).map((t) => t.id)
@@ -59,7 +59,7 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
       <label className="area-cab esc-area-lateral">
         <Caixa marcado={quantos > 0 && quantos === ids.length} parcial={quantos > 0 && quantos < ids.length}
           onChange={() => marcar(ids)} disabled={!ids.length} />
-        {icone}<span className="sr-only">Toda a área </span>{a.nome}
+        {icone}<span className="sr-only">Todos de </span>{a.nome}<span className="sr-only"> em {secao}</span>
       </label>
     )
   }
@@ -77,13 +77,13 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
     )
   }
 
-  function grupos(lista) {
+  function grupos(lista, secao) {
     return areas.map((a) => {
       const daArea = lista.filter((t) => t.area_id === a.id)
       if (!daArea.length) return null
       return (
         <div className="area" key={a.id} style={{ '--cor': corDaArea(a.slot) }}>
-          {cabecalhoDaArea(a, daArea)}
+          {cabecalhoDaArea(a, daArea, secao)}
           {daArea.map((t) => {
             if (escolhendo) return topicoMarcavel(t)
             const novo = t.status === 'fila'
@@ -150,12 +150,12 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
           <p className="conteudos-vazio">Você domina tudo o que está estudando. Que tal um assunto novo?</p>
         )}
 
-        {grupos(emEstudo)}
+        {grupos(emEstudo, 'Estudando')}
 
         {dominados.length > 0 && escolhendo && (
           <>
             <div className="titulo-sec esc-dominados">Dominados</div>
-            {grupos(dominados)}
+            {grupos(dominados, 'Dominados')}
           </>
         )}
         {dominados.length > 0 && !escolhendo && (
@@ -165,7 +165,7 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
               {dominados.length} {dominados.length === 1 ? 'dominado' : 'dominados'}
               <span className="seta"><ChevronDown className="ic" aria-hidden="true" /></span>
             </button>
-            {verDominados && <div className="lista-dominados">{grupos(dominados)}</div>}
+            {verDominados && <div className="lista-dominados">{grupos(dominados, 'Dominados')}</div>}
           </>
         )}
       </div>

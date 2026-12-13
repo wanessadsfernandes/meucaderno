@@ -51,12 +51,12 @@ func (r *Recusa) Error() string { return r.Msg }
 // ErrDesligado: o servidor roda sem login (LOGIN=nao, ou auto num HOST de loopback).
 var ErrDesligado = &Recusa{Motivo: Conflito, Msg: "O login está desligado neste servidor."}
 
-// LoginValendo diz se o app pede senha: "auto" pede quando o HOST não é de loopback, "sim"
-// sempre e "nao" nunca.
-func LoginValendo(modo, host string) (bool, error) {
+// LoginValendo diz se o app pede senha: "auto" pede quando ele está exposto (veja Exposto),
+// "sim" sempre e "nao" nunca.
+func LoginValendo(modo string, exposto bool) (bool, error) {
 	switch strings.ToLower(strings.TrimSpace(modo)) {
 	case "auto":
-		return !Local(host), nil
+		return exposto, nil
 	case "sim":
 		return true, nil
 	case "nao", "não":
@@ -65,13 +65,17 @@ func LoginValendo(modo, host string) (bool, error) {
 	return false, fmt.Errorf("LOGIN=%q não vale: use auto, sim ou nao", modo)
 }
 
-// Local diz se o HOST só aceita conexões do próprio computador.
-func Local(host string) bool {
-	if strings.EqualFold(host, "localhost") {
+// Exposto diz se o app pode ser alcançado de fora do computador: HOST fora do loopback ou um
+// proxy na frente (um túnel, o Render), que leva para fora mesmo um HOST 127.0.0.1.
+func Exposto(host string, atrasDeProxy bool) bool {
+	if atrasDeProxy {
 		return true
 	}
+	if strings.EqualFold(host, "localhost") {
+		return false
+	}
 	ip := net.ParseIP(strings.Trim(host, "[]"))
-	return ip != nil && ip.IsLoopback()
+	return ip == nil || !ip.IsLoopback()
 }
 
 // Acesso guarda o banco e o que só vive na memória: o código do primeiro acesso e as tentativas.

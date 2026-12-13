@@ -13,8 +13,8 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// SenhaMinima é o tamanho mínimo da senha, em caracteres.
-const SenhaMinima = 10
+// senhaMinima é o tamanho mínimo da senha, em caracteres.
+const senhaMinima = 10
 
 // O bcrypt só usa os primeiros 72 bytes: o que passasse disso não protegeria nada.
 const senhaMaxBytes = 72
@@ -36,14 +36,14 @@ type RegrasSenha struct {
 	Comuns []string `json:"comuns"`
 }
 
-var regras = RegrasSenha{Minimo: SenhaMinima, Comuns: senhasComuns}
+var regras = RegrasSenha{Minimo: senhaMinima, Comuns: senhasComuns}
 
 // conferirSenha aplica as regras a uma senha nova; campo diz qual campo do formulário marcar.
 func conferirSenha(senha, repetir, campo string) error {
 	var msg string
 	switch {
-	case utf8.RuneCountInString(senha) < SenhaMinima:
-		msg = fmt.Sprintf("A senha precisa ter pelo menos %d caracteres.", SenhaMinima)
+	case utf8.RuneCountInString(senha) < senhaMinima:
+		msg = fmt.Sprintf("A senha precisa ter pelo menos %d caracteres.", senhaMinima)
 	case len(senha) > senhaMaxBytes:
 		msg = fmt.Sprintf("A senha passou do limite de %d bytes. Use uma mais curta: letras com acento e emojis ocupam mais de um byte.", senhaMaxBytes)
 	case senha != repetir:

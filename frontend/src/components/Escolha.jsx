@@ -12,7 +12,8 @@ const QUAIS = [
 
 /** Pé da lateral no modo de escolha: quais cards, quantos são (o backend conta) e o botão de começar. */
 export function Bandeja({ topicos, quais, onQuais, onComecar }) {
-  const [previa, setPrevia] = useState(null) // { total, minutos } ou { erro }
+  // { total, minutos } ou { erro }, junto com a seleção (topicos, quais) a que se refere.
+  const [contagem, setContagem] = useState(null)
   const [abrindo, setAbrindo] = useState(false)
   const opcao = QUAIS.find((q) => q.id === quais)
 
@@ -20,17 +21,22 @@ export function Bandeja({ topicos, quais, onQuais, onComecar }) {
     if (!topicos.length) return
     let valendo = true // descarta a resposta de uma seleção que já mudou
     api.previaEscolhida(topicos.map((t) => t.id), quais)
-      .then((p) => { if (valendo) setPrevia(p) })
-      .catch((e) => { if (valendo) setPrevia({ erro: e.message }) })
+      .then((p) => { if (valendo) setContagem({ ...p, topicos, quais }) })
+      .catch((e) => { if (valendo) setContagem({ erro: e.message, topicos, quais }) })
     return () => { valendo = false }
   }, [topicos, quais])
+
+  // A contagem de outra seleção não vale: até a nova chegar, o botão fica em "Contando".
+  const previa = contagem?.topicos === topicos && contagem?.quais === quais ? contagem : null
 
   async function comecar() {
     setAbrindo(true)
     try {
-      onComecar((await api.sessaoEscolhida(topicos.map((t) => t.id), quais)).cards)
+      const { cards } = await api.sessaoEscolhida(topicos.map((t) => t.id), quais)
+      if (cards.length) onComecar(cards)
+      else setContagem({ total: 0, topicos, quais }) // os cards mudaram desde a prévia
     } catch (e) {
-      setPrevia({ erro: e.message })
+      setContagem({ erro: e.message, topicos, quais })
     } finally {
       setAbrindo(false)
     }
