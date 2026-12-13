@@ -27,6 +27,7 @@ export default function App() {
   const [focarNovo, setFocarNovo] = useState(0)
   const rolagem = useRef(null)
   const chat = useRef(null)
+  const conteudos = useRef(null)
 
   const carregarEstado = useCallback(async () => {
     try {
@@ -110,6 +111,14 @@ export default function App() {
     setFocarNovo(Date.now())
   }
 
+  // "Trocar" da revisão escolhida: volta ao início e mostra a lateral (gaveta, painel do celular) no modo de escolha.
+  const trocarEscolha = () => {
+    voltarAoInicio()
+    setGaveta(true)
+    setPainel('conteudos')
+    conteudos.current?.escolher()
+  }
+
   const sequencia = estado?.sequencia ?? 0
   // Toda tela ganha "Voltar", menos o início e a sessão (que tem o "Pausar").
   const temVoltar = tela.tipo !== 'inicio' && tela.tipo !== 'sessao'
@@ -119,6 +128,7 @@ export default function App() {
   return (
     <div className={`app${gaveta ? ' gaveta' : ''}`} data-painel={painel}>
       <Conteudos
+        ref={conteudos}
         estado={estado}
         topicoAberto={topicoAberto}
         topicoCarregando={topicoCarregando}
@@ -127,6 +137,7 @@ export default function App() {
         onNovo={novoAssunto}
         onTrilha={() => irPara({ tipo: 'trilha' })}
         onMaterial={() => irPara({ tipo: 'material' })}
+        onRevisarEscolhida={(cards, escopo) => estudar({ cards, escopo })}
       />
       <div className="fundo-gaveta" onClick={() => setGaveta(false)} aria-hidden="true" />
 
@@ -184,6 +195,7 @@ export default function App() {
                   key={tela.chave}
                   topicoId={tela.topicoId}
                   cardsIniciais={tela.cards}
+                  escopo={tela.escopo}
                   buscarDesafios={!!tela.desafios}
                   onCardAtual={setCardAtual}
                   onContagem={setContagem}
@@ -192,6 +204,7 @@ export default function App() {
                   onTeoria={abrirTeoria}
                   onErro={setAviso}
                   onPausar={voltarAoInicio}
+                  onTrocar={trocarEscolha}
                   onFim={(resumo) => { irPara({ tipo: 'fim', resumo }); carregarEstado() }}
                 />
               )}

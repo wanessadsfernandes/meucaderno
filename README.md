@@ -7,6 +7,7 @@ Roda no seu computador, sem login e sem nuvem. A revisão funciona offline; só 
 ## Funcionalidades
 
 - **Revisão do dia:** cards vencidos, cards novos das aulas e perguntas novas que a IA escreve sobre o que você já estudou.
+- **Revisão escolhida:** na lateral, "Escolher o que revisar" marca tópicos ou áreas inteiras (só inglês, por exemplo) e revisa os que vencem hoje, os que você mais erra ou todos, até 30 cards por vez. A revisão do dia continua igual.
 - **Nível por tópico (1 a 5):** as perguntas acompanham o nível e mudam de formato conforme ele sobe.
 - **Assunto novo:** a IA escreve uma aula curta (2 a 3 minutos de leitura) e as primeiras perguntas.
 - **Trilhas:** a partir de um objetivo, a IA sugere uma sequência de tópicos e prepara cada um em segundo plano.
@@ -54,6 +55,7 @@ stateDiagram-v2
   - As perguntas novas da IA são no máximo 4 por dia, uma por tópico, e só em tópicos que você ainda não praticou hoje.
   - Cada tópico ganha pergunta nova conforme o acerto nas últimas 10 respostas: abaixo de 60%, no dia seguinte; abaixo de 85%, em 3 dias; acima disso, em 7.
 - **Limite de novos:** os cards de aulas e trilhas respeitam `NOVOS_POR_DIA`; o que passar entra nos dias seguintes. Os cards do chat entram no dia seguinte e os de material na data escolhida (hoje ou amanhã), os dois fora desse limite.
+- **Revisão escolhida:** só entram cards já estudados dos tópicos marcados, no máximo 30: os que vencem hoje (por vencimento), os que você mais erra (com alguma resposta Errei ou Difícil; mais dias com erro primeiro) ou todos, embaralhados. Cards novos ficam de fora, então o limite de novos não muda, e as respostas contam como na revisão do dia (agenda do card, nível do tópico e dias seguidos).
 
 ## Como rodar
 

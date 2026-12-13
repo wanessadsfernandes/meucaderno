@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowDown, ArrowLeft, X } from 'lucide-react'
 import { api, semInternet } from '../api'
 import { NOME_NIVEL } from '../util'
+import { Escopo } from './Escolha'
 import { Ilus, Nivel, Pontos } from './Pecas'
 import Ficha from './Ficha'
 
 /** Sessão de revisão, como no Anki: quando cada card volta o backend decide (volta_apos).
- *  Na revisão do dia, as perguntas novas da IA chegam em segundo plano e entram no fim. */
-export default function Sessao({ topicoId, cardsIniciais, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onFim }) {
+ *  Na revisão do dia, as perguntas novas da IA chegam em segundo plano e entram no fim.
+ *  Na revisão escolhida (escopo), um selo acima do card mostra o que entrou. */
+export default function Sessao({ topicoId, cardsIniciais, escopo, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onTrocar, onFim }) {
   const [fila, setFila] = useState(null)
   const [pos, setPos] = useState(0)
   const [aguardando, setAguardando] = useState(false)
@@ -120,6 +122,7 @@ export default function Sessao({ topicoId, cardsIniciais, buscarDesafios, onCard
         <div className="trilho" aria-hidden="true"><b style={{ width: `${(pos / total) * 100}%` }} /></div>
         <p className="pagina"><strong>{pos + 1}</strong> de {total}{aguardando ? '+' : ''}</p>
       </div>
+      {escopo && <Escopo {...escopo} onTrocar={onTrocar} />}
       {semIA && <p className="nota-offline">Sem internet: hoje não há perguntas novas da IA. A revisão segue com os seus cards.</p>}
       {ultimaMudanca && ultimaMudanca.para > ultimaMudanca.de && (
         <div className="festa" role="status">
