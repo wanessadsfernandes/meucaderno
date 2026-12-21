@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Lock, Sparkles } from 'lucide-react'
 import { api } from '../api'
+import { teoriaApareceu } from '../teoriaVista'
 import { corDaArea } from '../util'
 import Markdown from './Markdown'
 import { IconeArea, Pontos } from './Pecas'
@@ -30,6 +31,20 @@ export default function Teoria({ card, onVoltar, onPedirIA }) {
   const carregando = cardId != null && !atual
   const topico = atual?.topico
 
+  // Avisa quando a aula está de fato na tela (no celular o painel pode estar escondido).
+  const aula = useRef(null)
+  const [naTela, setNaTela] = useState(false)
+  const temAula = !!topico?.aula
+  useEffect(() => {
+    if (!temAula || !aula.current) return
+    const observador = new IntersectionObserver(([e]) => setNaTela(e.isIntersecting))
+    observador.observe(aula.current)
+    return () => { observador.disconnect(); setNaTela(false) }
+  }, [topico?.id, temAula])
+  useEffect(() => {
+    if (naTela && cardId != null) teoriaApareceu(cardId)
+  }, [naTela, cardId])
+
   return (
     <div className="teoria">
       <div className="teoria-topo">
@@ -53,7 +68,7 @@ export default function Teoria({ card, onVoltar, onPedirIA }) {
         )}
         {atual?.falhou && <p className="teoria-vazia">Não deu para abrir a teoria agora: {atual.falhou}</p>}
         {topico?.aula && (
-          <div className="md"><Markdown>{topico.aula}</Markdown></div>
+          <div className="md" ref={aula}><Markdown>{topico.aula}</Markdown></div>
         )}
         {topico && !topico.aula && (
           <div className="teoria-vazia">

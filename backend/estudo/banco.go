@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS topicos (
     UNIQUE (area_id, nome)
 );
 
+-- Também tem ordem (colunasNovas).
 CREATE TABLE IF NOT EXISTS cards (
     id             INTEGER PRIMARY KEY,
     topico_id      INTEGER NOT NULL REFERENCES topicos(id) ON DELETE CASCADE,
@@ -78,7 +79,7 @@ CREATE TABLE IF NOT EXISTS sessoes_estudo (
     iniciada_em TEXT NOT NULL
 );
 
--- Também tem sessao_id e tempo_resposta_ms (colunasNovas).
+-- Também tem sessao_id, tempo_resposta_ms e teoria_consultada (colunasNovas).
 CREATE TABLE IF NOT EXISTS revisoes (
     id               INTEGER PRIMARY KEY,
     card_id          INTEGER REFERENCES cards(id) ON DELETE SET NULL,
@@ -209,6 +210,8 @@ func AbrirTurso(url, token string, novosPorDia int) (*Banco, error) {
 var colunasNovas = []struct{ tabela, coluna, definicao string }{
 	{"revisoes", "sessao_id", "TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL"},
 	{"revisoes", "tempo_resposta_ms", "INTEGER"},
+	{"revisoes", "teoria_consultada", "INTEGER"},          // 0 ou 1; nulo nas revisões de antes da coluna
+	{"cards", "ordem", "TEXT"},                            // embaralhar.go
 	{"cards", "entrevista", "INTEGER NOT NULL DEFAULT 0"}, // pergunta no estilo de entrevista
 }
 

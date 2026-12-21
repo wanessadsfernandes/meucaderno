@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Check, CircleHelp, Eye, ListChecks, Lock, MessagesSquare, Pencil, Sparkles } from 'lucide-react'
 import { api, semInternet } from '../api'
+import { aoVerTeoria } from '../teoriaVista'
 import { corDaArea } from '../util'
 import { Cantos, Ilus, Nivel, Pontos } from './Pecas'
 
@@ -30,6 +31,12 @@ export default function Ficha({ card, sessao, onAvaliado, onDuvida, onTeoria, on
   const [mostradaEm] = useState(() => performance.now())
   const respondeuEm = useRef(null)
   const marcarResposta = () => { respondeuEm.current ??= performance.now() }
+  // A teoria deste card apareceu antes da resposta: o card volta antes (os botões já mostram).
+  const [consultou, setConsultou] = useState(false)
+  useEffect(() => aoVerTeoria((id) => {
+    if (id === card.id && respondeuEm.current == null) setConsultou(true)
+  }), [card.id])
+  const intervalos = consultou ? (card.intervalos_teoria ?? card.intervalos) : card.intervalos
 
   const podeAvaliar = fase === 'resposta' || fase === 'corrigido' || fase === 'comparar'
   // A nota sugerida vem pronta: da IA (aberta) ou do backend (alternativa, "não sei").
@@ -63,7 +70,7 @@ export default function Ficha({ card, sessao, onAvaliado, onDuvida, onTeoria, on
     try {
       const resposta = card.tipo === 'aberta' ? texto : card.tipo === 'multipla' ? card.opcoes[escolhida] : null
       const tempo = Math.round((respondeuEm.current ?? performance.now()) - mostradaEm)
-      onAvaliado(await api.avaliar(card.id, nota, resposta || null, sessao, tempo))
+      onAvaliado(await api.avaliar(card.id, { nota, resposta: resposta || null, sessao, tempo_ms: tempo, teoria: consultou }))
     } catch (e) {
       onErro(e.message)
       setEnviando(false)
@@ -250,7 +257,7 @@ export default function Ficha({ card, sessao, onAvaliado, onDuvida, onTeoria, on
                 disabled={enviando}
                 title={`Atalho: tecla ${n}`}
               >
-                <Ilus nome={fase} className="fase" /><strong>{nome}</strong><small>{card.intervalos?.[n]}</small>
+                <Ilus nome={fase} className="fase" /><strong>{nome}</strong><small>{intervalos?.[n]}</small>
               </button>
             ))}
           </div>

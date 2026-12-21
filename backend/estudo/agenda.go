@@ -2,6 +2,7 @@ package estudo
 
 import (
 	"encoding/json"
+	"math"
 	"strconv"
 	"time"
 
@@ -48,11 +49,18 @@ func intervaloDesafio(taxaAcerto float64) int {
 //     A LimiteRespostasDia-ésima resposta do dia manda o card para dias de qualquer jeito.
 //
 //  2. Revisão (em dias): o intervalo é do FSRS.
+//
+// Com a teoria aberta antes de responder, o card volta antes: o intervalo (de minutos ou de dias)
+// vira FatorTeoria do normal.
 const (
 	LimiteRespostasDia = 4 // respostas de um mesmo card por dia
 	PassoErroNovo      = 1 // minutos até um card novo errado voltar
 	PassoErroAntigo    = 5 // minutos até um card antigo (já em dias) errado voltar
+	FatorTeoria        = 0.75
 )
+
+// encurtar aplica FatorTeoria a um intervalo, sem ficar abaixo de 1 (minuto ou dia).
+func encurtar(n int) int { return max(1, int(math.Round(float64(n)*FatorTeoria))) }
 
 // passoBom diz em quantos minutos o card volta depois de um "Bom" na fase de aprendizagem.
 func passoBom(errosHoje int) int {
@@ -155,8 +163,9 @@ func minutosDoPasso(estado fsrs.State, nota int, hoje contasDoDia) int {
 }
 
 // agendar aplica uma nota (1 Errei, 2 Difícil, 3 Bom, 4 Fácil) e devolve o estado novo e em
-// quantos minutos o card volta nesta sessão (0 = vai para outro dia).
-func agendar(atual estadoCard, nota int, ref time.Time) (estadoCard, int) {
+// quantos minutos o card volta nesta sessão (0 = vai para outro dia). teoria: a teoria foi aberta
+// antes de responder.
+func agendar(atual estadoCard, nota int, ref time.Time, teoria bool) (estadoCard, int) {
 	hoje := atual.Hoje
 	if hoje.Dia != dia(ref) {
 		hoje = contasDoDia{Dia: dia(ref)}
@@ -172,7 +181,15 @@ func agendar(atual estadoCard, nota int, ref time.Time) (estadoCard, int) {
 
 	minutos := minutosDoPasso(atual.State, nota, hoje)
 	if minutos == 0 {
-		return estadoCard{Card: longo.Next(atual.Card, ref, fsrs.Rating(nota)).Card, Hoje: hoje}, 0
+		novo := longo.Next(atual.Card, ref, fsrs.Rating(nota)).Card
+		if teoria {
+			novo.ScheduledDays = uint64(encurtar(int(novo.ScheduledDays)))
+			novo.Due = ref.Add(time.Duration(novo.ScheduledDays) * 24 * time.Hour)
+		}
+		return estadoCard{Card: novo, Hoje: hoje}, 0
+	}
+	if teoria {
+		minutos = encurtar(minutos)
 	}
 	// Fase de minutos: o FSRS curto atualiza a memória do card; o horário de volta é o da nossa regra.
 	novo := curto.Next(atual.Card, ref, fsrs.Rating(nota)).Card
@@ -194,19 +211,19 @@ func primeiraRespostaDoDia(estado string, ref time.Time) bool {
 // revisarFSRS aplica a nota e devolve o novo estado (para gravar), o vencimento e os minutos
 // até o card voltar nesta sessão (0 = não volta hoje). entrevista é o dia da entrevista quando
 // o tópico está numa preparação ativa ("" se não está).
-func revisarFSRS(estado string, nota int, ref time.Time, entrevista string) (string, time.Time, int) {
-	novo, minutos := agendar(lerEstadoFSRS(estado), nota, ref)
+func revisarFSRS(estado string, nota int, ref time.Time, teoria bool, entrevista string) (string, time.Time, int) {
+	novo, minutos := agendar(lerEstadoFSRS(estado), nota, ref, teoria)
 	novo = limitarAteEntrevista(novo, ref, entrevista)
 	return gravarEstado(novo), novo.Due, minutos
 }
 
 // previsoes devolve o texto do próximo intervalo de cada nota ("1".."4") para os botões,
 // usando o mesmo agendar da avaliação.
-func previsoes(estado string, ref time.Time, entrevista string) map[string]string {
+func previsoes(estado string, ref time.Time, teoria bool, entrevista string) map[string]string {
 	atual := lerEstadoFSRS(estado)
 	textos := make(map[string]string, 4)
 	for nota := 1; nota <= 4; nota++ {
-		novo, _ := agendar(atual, nota, ref)
+		novo, _ := agendar(atual, nota, ref, teoria)
 		novo = limitarAteEntrevista(novo, ref, entrevista)
 		textos[strconv.Itoa(nota)] = intervaloTexto(novo.Due, ref)
 	}

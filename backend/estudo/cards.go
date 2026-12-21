@@ -89,19 +89,22 @@ type Card struct {
 	Origem      string            `json:"origem"`
 	Novo        bool              `json:"novo"`
 	Intervalos  map[string]string `json:"intervalos"`
+	// IntervalosTeoria: os mesmos, se a teoria for aberta antes de responder (só com ela liberada).
+	IntervalosTeoria map[string]string `json:"intervalos_teoria,omitempty"`
 	// Etapa no contador da sessão: "novo", "aprendendo" (passos de minutos) ou "revisao" (em dias).
 	Etapa          string `json:"etapa"`
 	TeoriaLiberada bool   `json:"teoria_liberada"`
 	Entrevista     bool   `json:"entrevista"` // pergunta no estilo de entrevista (da preparação)
 
-	estadoFSRS   string
-	entrevistaEm string // dia da entrevista, se o tópico está na preparação ativa ("" se não)
+	estadoFSRS      string
+	corretaOriginal int    // índice da certa em "opcoes" como estão gravadas (Correta é o da tela)
+	entrevistaEm    string // dia da entrevista, se o tópico está na preparação ativa ("" se não)
 }
 
 const selectCard = `
 SELECT c.id, c.topico_id, t.nome, t.nivel, t.area_id, a.nome, a.slot, a.icone,
        c.tipo, c.pergunta, COALESCE(c.contexto, ''), c.resposta, COALESCE(c.opcoes, '[]'),
-       COALESCE(c.correta, -1), COALESCE(c.explicacao, ''), c.nivel, c.origem, c.novo, c.fsrs,
+       COALESCE(c.correta, -1), COALESCE(c.explicacao, ''), c.nivel, c.origem, c.novo, c.fsrs, COALESCE(c.ordem, ''),
        c.entrevista, COALESCE((SELECT p.data_entrevista FROM preparacao_topicos pt
            JOIN preparacoes p ON p.id = pt.preparacao_id WHERE pt.topico_id = c.topico_id AND p.ativa = 1), '')
 FROM cards c JOIN topicos t ON t.id = c.topico_id JOIN areas a ON a.id = t.area_id`
@@ -113,18 +116,22 @@ type linha interface {
 
 func lerCard(l linha, ref time.Time) (Card, error) {
 	var c Card
-	var opcoes string
+	var opcoes, ordem string
 	err := l.Scan(&c.ID, &c.TopicoID, &c.Topico, &c.TopicoNivel, &c.AreaID, &c.Area, &c.Slot, &c.Icone,
 		&c.Tipo, &c.Pergunta, &c.Contexto, &c.Resposta, &opcoes,
-		&c.Correta, &c.Explicacao, &c.Nivel, &c.Origem, &c.Novo, &c.estadoFSRS, &c.Entrevista, &c.entrevistaEm)
+		&c.Correta, &c.Explicacao, &c.Nivel, &c.Origem, &c.Novo, &c.estadoFSRS, &ordem, &c.Entrevista, &c.entrevistaEm)
 	if err != nil {
 		return c, err
 	}
 	if json.Unmarshal([]byte(opcoes), &c.Opcoes) != nil || c.Opcoes == nil {
 		c.Opcoes = []string{} // [] no JSON, não null
 	}
-	c.Intervalos = previsoes(c.estadoFSRS, ref, c.entrevistaEm)
+	c.aplicarOrdem(ordem)
+	c.Intervalos = previsoes(c.estadoFSRS, ref, false, c.entrevistaEm)
 	c.TeoriaLiberada = TeoriaLiberada(c.TopicoNivel)
+	if c.TeoriaLiberada {
+		c.IntervalosTeoria = previsoes(c.estadoFSRS, ref, true, c.entrevistaEm)
+	}
 	switch {
 	case c.Novo:
 		c.Etapa = "novo"
@@ -161,10 +168,10 @@ func InserirCard(tx *sql.Tx, topicoID int64, c CardNovo, origem string, due time
 	}
 	opcoes, _ := json.Marshal(c.Opcoes)
 	res, err := tx.Exec(`
-		INSERT INTO cards (topico_id, tipo, pergunta, contexto, resposta, opcoes, correta, explicacao, nivel, origem, fsrs, due)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO cards (topico_id, tipo, pergunta, contexto, resposta, opcoes, correta, explicacao, nivel, origem, fsrs, due, ordem)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		topicoID, c.Tipo, c.Pergunta, c.Contexto, c.Resposta, string(opcoes), c.Correta, c.Explicacao, c.Nivel,
-		origem, estadoFSRSNovo(due), instante(due))
+		origem, estadoFSRSNovo(due), instante(due), ordemInicial(c))
 	if err != nil {
 		return 0, err
 	}

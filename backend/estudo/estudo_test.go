@@ -44,7 +44,7 @@ func responder(estado string, ref time.Time, notas ...int) (string, time.Time, [
 	var due time.Time
 	for i, nota := range notas {
 		var m int
-		estado, due, m = revisarFSRS(estado, nota, ref, "")
+		estado, due, m = revisarFSRS(estado, nota, ref, false, "")
 		minutos = append(minutos, m)
 		if i < len(notas)-1 {
 			ref = due // a próxima resposta acontece quando o card volta
@@ -59,7 +59,7 @@ func TestAgendaComoAnki(t *testing.T) {
 	novo := estadoFSRSNovo(agora)
 
 	t.Run("botões de um card novo", func(t *testing.T) {
-		p := previsoes(novo, agora, "")
+		p := previsoes(novo, agora, false, "")
 		if p["1"] != "em 1 min" || p["2"] != "em 5 min" || p["3"] != "em 10 min" || p["4"] == "em 1 min" {
 			t.Errorf("previsões de um card novo: %v", p)
 		}
@@ -126,7 +126,7 @@ func TestAgendaComoAnki(t *testing.T) {
 	t.Run("dia novo zera as contas", func(t *testing.T) {
 		estado, ref, _, _ := responder(novo, agora, 1) // errou hoje, ficou em aprendizagem
 		amanha := ref.Add(24 * time.Hour)
-		if p := previsoes(estado, amanha, ""); p["3"] != "em 10 min" {
+		if p := previsoes(estado, amanha, false, ""); p["3"] != "em 10 min" {
 			t.Errorf("no dia seguinte o Bom volta ao passo cheio: %v", p)
 		}
 	})
@@ -136,7 +136,7 @@ func TestAgendaComoAnki(t *testing.T) {
 	if e := lerEstadoFSRS(velho); e.State != 2 || e.Stability != 3 {
 		t.Errorf("leitura do formato antigo: %+v", e)
 	}
-	if _, _, m := revisarFSRS(velho, 1, agora, ""); m != PassoErroAntigo {
+	if _, _, m := revisarFSRS(velho, 1, agora, false, ""); m != PassoErroAntigo {
 		t.Errorf("card antigo errado devia voltar em %d min: %d", PassoErroAntigo, m)
 	}
 }
