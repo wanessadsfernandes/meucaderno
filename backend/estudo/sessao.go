@@ -212,9 +212,11 @@ type Resposta struct {
 	Texto   *string // nil quando não há texto (cards de virar)
 	Sessao  *Sessao // nil: fora de uma sessão
 	TempoMs int     // da pergunta na tela até responder (virar, escolher ou enviar); 0: não medido
+	Teoria  bool    // a teoria do card apareceu na tela antes de responder
 }
 
 // Avaliar aplica a nota ao card (FSRS), grava a revisão e atualiza o nível do tópico.
+// Com a teoria consultada, o card volta antes (FatorTeoria) e a resposta não mexe no nível.
 // Devolve ErrInvalido se a sessão veio sem id ou com tipo desconhecido.
 func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) {
 	if !r.Sessao.valida() {
@@ -238,8 +240,9 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 	if r.TempoMs > 0 && r.TempoMs <= TempoMaximoMs {
 		tempo = r.TempoMs
 	}
+	teoria := r.Teoria && card.TeoriaLiberada // com a teoria fechada no nível, não houve consulta
 	primeiraDoDia := primeiraRespostaDoDia(card.estadoFSRS, ref)
-	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref)
+	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref, teoria)
 	hojeTxt := dia(hoje())
 
 	_, err = tx.Exec("UPDATE cards SET fsrs = ?, due = ?, novo = 0, apresentado_em = COALESCE(apresentado_em, ?) WHERE id = ?",
@@ -247,15 +250,18 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(`INSERT INTO revisoes (card_id, topico_id, nota, nivel, resposta_usuario, revisado_em, dia, sessao_id, tempo_resposta_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, cardID, card.TopicoID, nota, card.Nivel, r.Texto, instante(ref), hojeTxt, sessao, tempo)
+	_, err = tx.Exec(`INSERT INTO revisoes
+		(card_id, topico_id, nota, nivel, resposta_usuario, revisado_em, dia, sessao_id, tempo_resposta_ms, teoria_consultada)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		cardID, card.TopicoID, nota, card.Nivel, r.Texto, instante(ref), hojeTxt, sessao, tempo, teoria)
 	if err != nil {
 		return nil, err
 	}
 
-	// Só a primeira resposta do card no dia conta para o nível (repetições da aprendizagem não).
+	// Só a primeira resposta do card no dia conta para o nível (repetições da aprendizagem não), e
+	// só se veio da memória: com a teoria consultada ela fica neutra.
 	var mudanca *Mudanca
-	if primeiraDoDia {
+	if primeiraDoDia && !teoria {
 		if mudanca, err = atualizarNivelDoTopico(tx, card, nota >= 3, hojeTxt); err != nil {
 			return nil, err
 		}
