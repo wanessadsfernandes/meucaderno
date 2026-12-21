@@ -34,16 +34,30 @@ func servidorFalso(t *testing.T, responder func(w http.ResponseWriter)) (*Client
 	return c, &pedido, &cabecalhos
 }
 
-func respostaJSON(texto, stopReason string) func(w http.ResponseWriter) {
+// emStreaming responde como a API em streaming (SSE): um evento por linha "data".
+func emStreaming(eventos ...string) func(w http.ResponseWriter) {
 	return func(w http.ResponseWriter) {
-		w.Header().Set("Content-Type", "application/json")
-		corpo, _ := json.Marshal(map[string]any{
-			"id": "msg_1", "type": "message", "role": "assistant", "model": "claude-opus-5-5",
-			"content":     []any{map[string]any{"type": "text", "text": texto}},
-			"stop_reason": stopReason, "usage": map[string]any{"input_tokens": 1, "output_tokens": 1},
-		})
-		w.Write(corpo)
+		w.Header().Set("Content-Type", "text/event-stream")
+		for _, e := range eventos {
+			var tipo struct{ Type string }
+			json.Unmarshal([]byte(e), &tipo)
+			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", tipo.Type, e)
+		}
 	}
+}
+
+// respostaJSON é a resposta de um pedido de JSON: o texto num bloco só e o motivo da parada.
+func respostaJSON(texto, stopReason string) func(w http.ResponseWriter) {
+	delta, _ := json.Marshal(map[string]any{"type": "content_block_delta", "index": 0,
+		"delta": map[string]any{"type": "text_delta", "text": texto}})
+	return emStreaming(
+		`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
+		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
+		string(delta),
+		`{"type":"content_block_stop","index":0}`,
+		`{"type":"message_delta","delta":{"stop_reason":"`+stopReason+`"},"usage":{"output_tokens":1}}`,
+		`{"type":"message_stop"}`,
+	)
 }
 
 func TestCriarAulaPedidoEResposta(t *testing.T) {
@@ -124,7 +138,7 @@ func TestSemConexao(t *testing.T) {
 }
 
 func TestChatEmStreaming(t *testing.T) {
-	eventos := []string{
+	c, pedido, _ := servidorFalso(t, emStreaming(
 		`{"type":"message_start","message":{"id":"m","type":"message","role":"assistant","model":"claude-opus-5-5","content":[],"stop_reason":null,"usage":{"input_tokens":1,"output_tokens":0}}}`,
 		`{"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}`,
 		`{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Olá, "}}`,
@@ -132,15 +146,7 @@ func TestChatEmStreaming(t *testing.T) {
 		`{"type":"content_block_stop","index":0}`,
 		`{"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}`,
 		`{"type":"message_stop"}`,
-	}
-	c, pedido, _ := servidorFalso(t, func(w http.ResponseWriter) {
-		w.Header().Set("Content-Type", "text/event-stream")
-		for _, e := range eventos {
-			var tipo struct{ Type string }
-			json.Unmarshal([]byte(e), &tipo)
-			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", tipo.Type, e)
-		}
-	})
+	))
 	var recebido strings.Builder
 	card := &estudo.Card{Topico: "DNS", Area: "Redes", Pergunta: "O que é DNS?", Resposta: "Nomes para IPs"}
 	err := c.ResponderChat(context.Background(), []MensagemChat{{"eu", "oi"}, {"ia", "olá"}, {"eu", "e o DNS?"}}, card,
