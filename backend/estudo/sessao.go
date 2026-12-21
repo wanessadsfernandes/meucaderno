@@ -245,8 +245,8 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref, teoria)
 	hojeTxt := dia(hoje())
 
-	_, err = tx.Exec("UPDATE cards SET fsrs = ?, due = ?, novo = 0, apresentado_em = COALESCE(apresentado_em, ?) WHERE id = ?",
-		novoEstado, instante(due), hojeTxt, cardID)
+	_, err = tx.Exec(`UPDATE cards SET fsrs = ?, due = ?, novo = 0, apresentado_em = COALESCE(apresentado_em, ?), ordem = ?
+		WHERE id = ?`, novoEstado, instante(due), hojeTxt, card.proximaOrdem(), cardID)
 	if err != nil {
 		return nil, err
 	}

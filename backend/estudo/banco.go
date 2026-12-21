@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS topicos (
     UNIQUE (area_id, nome)
 );
 
+-- Também tem ordem (colunasNovas).
 CREATE TABLE IF NOT EXISTS cards (
     id             INTEGER PRIMARY KEY,
     topico_id      INTEGER NOT NULL REFERENCES topicos(id) ON DELETE CASCADE,
@@ -169,6 +170,7 @@ var colunasNovas = []struct{ tabela, coluna, definicao string }{
 	{"revisoes", "sessao_id", "TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL"},
 	{"revisoes", "tempo_resposta_ms", "INTEGER"},
 	{"revisoes", "teoria_consultada", "INTEGER"}, // 0 ou 1; nulo nas revisões de antes da coluna
+	{"cards", "ordem", "TEXT"},                   // embaralhar.go
 }
 
 // preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata
