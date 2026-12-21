@@ -78,7 +78,7 @@ CREATE TABLE IF NOT EXISTS sessoes_estudo (
     iniciada_em TEXT NOT NULL
 );
 
--- Também tem sessao_id e tempo_resposta_ms (colunasNovas).
+-- Também tem sessao_id, tempo_resposta_ms e teoria_consultada (colunasNovas).
 CREATE TABLE IF NOT EXISTS revisoes (
     id               INTEGER PRIMARY KEY,
     card_id          INTEGER REFERENCES cards(id) ON DELETE SET NULL,
@@ -169,7 +169,8 @@ func AbrirTurso(url, token string, novosPorDia int) (*Banco, error) {
 var colunasNovas = []struct{ tabela, coluna, definicao string }{
 	{"revisoes", "sessao_id", "TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL"},
 	{"revisoes", "tempo_resposta_ms", "INTEGER"},
-	{"cards", "ordem", "TEXT"}, // embaralhar.go
+	{"revisoes", "teoria_consultada", "INTEGER"}, // 0 ou 1; nulo nas revisões de antes da coluna
+	{"cards", "ordem", "TEXT"},                   // embaralhar.go
 }
 
 // preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata

@@ -89,6 +89,8 @@ type Card struct {
 	Origem      string            `json:"origem"`
 	Novo        bool              `json:"novo"`
 	Intervalos  map[string]string `json:"intervalos"`
+	// IntervalosTeoria: os mesmos, se a teoria for aberta antes de responder (só com ela liberada).
+	IntervalosTeoria map[string]string `json:"intervalos_teoria,omitempty"`
 	// Etapa no contador da sessão: "novo", "aprendendo" (passos de minutos) ou "revisao" (em dias).
 	Etapa          string `json:"etapa"`
 	TeoriaLiberada bool   `json:"teoria_liberada"`
@@ -121,8 +123,11 @@ func lerCard(l linha, ref time.Time) (Card, error) {
 		c.Opcoes = []string{} // [] no JSON, não null
 	}
 	c.aplicarOrdem(ordem)
-	c.Intervalos = previsoes(c.estadoFSRS, ref)
+	c.Intervalos = previsoes(c.estadoFSRS, ref, false)
 	c.TeoriaLiberada = TeoriaLiberada(c.TopicoNivel)
+	if c.TeoriaLiberada {
+		c.IntervalosTeoria = previsoes(c.estadoFSRS, ref, true)
+	}
 	switch {
 	case c.Novo:
 		c.Etapa = "novo"
