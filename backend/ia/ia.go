@@ -4,6 +4,7 @@ package ia
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -70,6 +71,7 @@ func gerarJSON[T any](ctx context.Context, c *Cliente, prompt, modelo, esforco s
 
 // gerarJSONComBlocos é o gerarJSON para quando a mensagem tem mais que texto: um PDF ou uma
 // imagem vão como blocos próprios (o Claude lê o arquivo direto), seguidos do pedido em texto.
+// Vai por streaming: sem ele, o SDK recusa pedidos com max_tokens alto ("streaming is required").
 func gerarJSONComBlocos[T any](ctx context.Context, c *Cliente, blocos []anthropic.BetaContentBlockParamUnion,
 	modelo, esforco string, maxTokens int64) (*T, error) {
 	if os.Getenv("ANTHROPIC_API_KEY") == "" {
@@ -80,23 +82,29 @@ func gerarJSONComBlocos[T any](ctx context.Context, c *Cliente, blocos []anthrop
 		[]anthropic.BetaMessageParam{anthropic.NewBetaUserMessage(blocos...)})
 	p.OutputConfig.Format = anthropic.BetaJSONOutputFormatParam{Schema: &resultado}
 
-	resp, err := c.api.Beta.Messages.New(ctx, p)
-	// Mesmo com erro de leitura do JSON, a resposta volta: o motivo da parada explica melhor o problema.
-	if resp != nil {
-		switch resp.StopReason {
-		case anthropic.BetaStopReasonRefusal:
-			return nil, novoErro("A IA não quis responder a este pedido. Tente reformular.")
-		case anthropic.BetaStopReasonMaxTokens:
-			return nil, novoErro("A resposta da IA ficou longa demais e foi cortada. Tente um assunto mais específico.")
+	stream := c.api.Beta.Messages.NewStreaming(ctx, p)
+	defer stream.Close()
+	var resp anthropic.BetaMessage
+	for stream.Next() {
+		if err := resp.Accumulate(stream.Current()); err != nil {
+			return nil, traduzirErro(err)
 		}
 	}
-	if errors.Is(err, anthropic.ErrStructuredOutputParse) {
-		return nil, novoErro("A IA devolveu uma resposta em formato inesperado. Tente de novo.")
-	}
-	if err != nil {
+	if err := stream.Err(); err != nil {
 		return nil, traduzirErro(err)
 	}
-	return &resultado, nil
+	switch resp.StopReason {
+	case anthropic.BetaStopReasonRefusal:
+		return nil, novoErro("A IA não quis responder a este pedido. Tente reformular.")
+	case anthropic.BetaStopReasonMaxTokens:
+		return nil, novoErro("A resposta da IA ficou longa demais e foi cortada. Tente um assunto mais específico.")
+	}
+	for _, bloco := range resp.Content {
+		if bloco.Type == "text" && json.Unmarshal([]byte(bloco.Text), &resultado) == nil {
+			return &resultado, nil
+		}
+	}
+	return nil, novoErro("A IA devolveu uma resposta em formato inesperado. Tente de novo.")
 }
 
 func semChave() *Erro {
