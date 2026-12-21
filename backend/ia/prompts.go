@@ -26,7 +26,7 @@ const regrasCard = `Rules for each card:
   - Each wrong option is a mistake a learner really makes (mixing up related concepts, swapping one detail, a true statement that answers a different question), written with the same technical vocabulary and confidence as the correct one.
   - No giveaways: no "all/none of the above", no absurd or joke options, no hedging words ("usually", "may") only in some of them, no words echoed from the question only in the correct one.
   - Check before answering: someone who always picks the longest or most detailed option must not do better than chance.
-- "explicacao": 1 or 2 sentences saying why the answer is correct (for "multipla", also why the others are not).
+- "explicacao": 1 or 2 sentences saying why the answer is correct (for "multipla", also why the others are not). The options are shown in a different random order at each review, so refer to them by their content, never by letter or position ("the first option", "letter B").
 - "nivel": the card's level on the scale.
 - Code, commands, SQL and technical names in backticks, like ` + "`ls -la`" + `.`
 
