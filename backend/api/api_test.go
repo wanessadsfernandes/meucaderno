@@ -96,6 +96,48 @@ func (iaFalsa) CardsDoMaterial(_ context.Context, p ia.PedidoMaterial, _ []strin
 	return res, nil
 }
 
+func (iaFalsa) SugerirAssuntos(_ context.Context, _, _ string, _ []string, topicos []estudo.TopicoResumido) ([]ia.AssuntoSugerido, error) {
+	sugeridos := []ia.AssuntoSugerido{{Nome: "RAG", Area: "IA", Icone: "codigo", TopicoID: -1}}
+	for _, t := range topicos {
+		sugeridos = append(sugeridos, ia.AssuntoSugerido{Nome: t.Nome, Area: t.Area, TopicoID: t.ID})
+	}
+	return sugeridos, nil
+}
+
+func (iaFalsa) PerguntasEntrevista(_ context.Context, topico, _ string, nivel int, _, _ string, existentes []string, quantidade int) ([]estudo.CardNovo, error) {
+	cards := make([]estudo.CardNovo, quantidade)
+	for i := range cards {
+		cards[i] = estudo.CardNovo{Tipo: "aberta", Pergunta: fmt.Sprintf("Entrevista %s %d", topico, len(existentes)+i),
+			Resposta: "r", Nivel: nivel, Correta: -1}
+	}
+	return cards, nil
+}
+
+func (iaFalsa) PerguntasDoMaterial(_ context.Context, p ia.PedidoMaterialEntrevista, assuntos []estudo.TopicoResumido) ([]ia.PerguntaMaterial, error) {
+	card := estudo.CardNovo{Tipo: "flash", Pergunta: "Do material", Resposta: "r", Nivel: 2, Correta: -1}
+	perguntas := []ia.PerguntaMaterial{{TopicoID: -1, NovoAssunto: ia.NovoTopico{Nome: "Novo do material", Area: "IA"}, Card: card}}
+	if len(assuntos) > 0 {
+		perguntas = append(perguntas, ia.PerguntaMaterial{TopicoID: assuntos[0].ID, Card: card})
+	}
+	return perguntas, nil
+}
+
+func (iaFalsa) FalaEntrevistadora(_ context.Context, p ia.PedidoSimulado, podeAprofundar, ultima bool) (*ia.FalaIA, error) {
+	// Aprofunda sempre que pode: o teste vê o seguimento e depois a próxima pergunta.
+	return &ia.FalaIA{Aprofundar: podeAprofundar, Texto: fmt.Sprintf("fala %d", len(p.Falas))}, nil
+}
+
+func (iaFalsa) FeedbackSimulado(_ context.Context, p ia.PedidoSimulado) ([]ia.ItemFeedback, error) {
+	itens := []ia.ItemFeedback{}
+	for _, f := range p.Falas {
+		if f.Papel == "entrevistadora" && !f.Aprofundamento {
+			itens = append(itens, ia.ItemFeedback{Pergunta: f.Pergunta, Classe: "fraco", TopicoID: p.Assuntos[0].ID,
+				Cards: []estudo.CardNovo{{Tipo: "flash", Pergunta: "Lacuna", Resposta: "r", Nivel: 1, Correta: -1}}})
+		}
+	}
+	return itens, nil
+}
+
 func (iaFalsa) ResponderChat(_ context.Context, mensagens []ia.MensagemChat, _ *estudo.Card, escrever func(string)) error {
 	if mensagens[len(mensagens)-1].Texto == "falhe" {
 		escrever("Parcial")

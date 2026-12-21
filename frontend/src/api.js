@@ -126,6 +126,20 @@ export const api = {
   gerarMaterial: (formulario) => pedir('/material/gerar', { metodo: 'POST', corpo: formulario }),
   salvarMaterial: (dados) => pedir('/material/salvar', { metodo: 'POST', corpo: dados }),
   desempenho: (dias, areaId) => pedir(`/desempenho?dias=${dias}${areaId ? `&area_id=${areaId}` : ''}`),
+  // Preparação para entrevista: { preparacao: null } quando não há uma ativa.
+  preparacao: () => pedir('/preparacao'),
+  sugerirAssuntos: (vaga, descricao) => pedir('/preparacao/sugerir', { metodo: 'POST', corpo: { vaga, descricao } }),
+  criarPreparacao: (dados) => pedir('/preparacao', { metodo: 'POST', corpo: dados }),
+  incluirAssuntos: (assuntos) => pedir('/preparacao/assuntos', { metodo: 'POST', corpo: { assuntos } }),
+  encerrarPreparacao: () => pedir('/preparacao/encerrar', { metodo: 'POST' }),
+  rodada: (soFracos) => pedir('/preparacao/rodada', { metodo: 'POST', corpo: { so_fracos: soFracos } }),
+  anexarMaterial: (formulario) => pedir('/preparacao/materiais', { metodo: 'POST', corpo: formulario }),
+  comecarSimulado: (total) => pedir('/preparacao/simulados', { metodo: 'POST', corpo: { total } }),
+  simulado: (id) => pedir(`/preparacao/simulados/${id}`),
+  responderSimulado: (id, { texto = '', naoSei = false, falada = false }) =>
+    pedir(`/preparacao/simulados/${id}/responder`, { metodo: 'POST', corpo: { texto, nao_sei: naoSei, falada } }),
+  encerrarSimulado: (id) => pedir(`/preparacao/simulados/${id}/encerrar`, { metodo: 'POST' }),
+  descartarSimulado: (id) => pedir(`/preparacao/simulados/${id}`, { metodo: 'DELETE' }),
 }
 
 // O backend separa erros da IA do texto normal com este caractere.

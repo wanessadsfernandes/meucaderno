@@ -64,3 +64,14 @@ export function Contador({ novo, aprendendo, revisao, etapa }) {
     </p>
   )
 }
+
+/** Grupo de botões em que só um fica marcado (quantidade, nível, quando...). */
+export function Seg({ rotulo, opcoes, valor, onMudar }) {
+  return (
+    <div className="seg" role="group" aria-label={rotulo}>
+      {opcoes.map(([v, texto]) => (
+        <button key={v} type="button" aria-pressed={v === valor} onClick={() => onMudar(v)}>{texto}</button>
+      ))}
+    </div>
+  )
+}

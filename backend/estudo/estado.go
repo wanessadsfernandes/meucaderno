@@ -11,6 +11,8 @@ type Estado struct {
 	Sequencia   int            `json:"sequencia"`
 	NovosPorDia int            `json:"novos_por_dia"`
 	TemTopicos  bool           `json:"tem_topicos"` // algum tópico já tem aula (ativo)
+	// FaltamEntrevista: dias até a entrevista da preparação ativa; nil sem preparação.
+	FaltamEntrevista *int `json:"faltam_entrevista"`
 }
 
 type AreaEstado struct {
@@ -33,6 +35,7 @@ type TopicoEstado struct {
 	Escolhivel bool `json:"escolhivel"`
 	// Preparando: a IA está escrevendo a aula e as perguntas agora (quem preenche é a API).
 	Preparando bool `json:"preparando,omitempty"`
+	Entrevista bool `json:"entrevista"` // faz parte da preparação ativa
 }
 
 type Resumo struct {
@@ -75,14 +78,14 @@ func (b *Banco) LerEstado(tx *sql.Tx) (*Estado, error) {
 	linhas, err = tx.Query(`
 		SELECT t.id, t.area_id, t.nome, COALESCE(t.descricao, ''), t.nivel, t.status,
 		       (SELECT COUNT(*) FROM cards c WHERE c.topico_id = t.id AND c.novo = 0 AND c.due < ?),
-		       `+escolhivel+`
+		       `+escolhivel+`, t.id IN (`+topicosDaPreparacao+`)
 		FROM topicos t ORDER BY t.id`, fimHoje)
 	if err != nil {
 		return nil, err
 	}
 	for linhas.Next() {
 		var t TopicoEstado
-		if err := linhas.Scan(&t.ID, &t.AreaID, &t.Nome, &t.Descricao, &t.Nivel, &t.Status, &t.Devidos, &t.Escolhivel); err != nil {
+		if err := linhas.Scan(&t.ID, &t.AreaID, &t.Nome, &t.Descricao, &t.Nivel, &t.Status, &t.Devidos, &t.Escolhivel, &t.Entrevista); err != nil {
 			linhas.Close()
 			return nil, err
 		}
@@ -138,5 +141,9 @@ func (b *Banco) LerEstado(tx *sql.Tx) (*Estado, error) {
 	if e.Sequencia, err = Sequencia(tx); err != nil {
 		return nil, err
 	}
-	return e, nil
+	p, err := PreparacaoAtiva(tx)
+	if p != nil {
+		e.FaltamEntrevista = &p.Faltam
+	}
+	return e, err
 }

@@ -1,0 +1,217 @@
+package estudo
+
+// Simulado de entrevista: a entrevistadora (a IA) faz Total perguntas principais e pode aprofundar
+// cada uma uma vez; no fim, cada resposta ganha um feedback e as lacunas viram cards.
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"slices"
+	"time"
+)
+
+// TotaisSimulado são as durações que a tela oferece (em perguntas principais).
+var TotaisSimulado = []int{5, 8, 12}
+
+// Fala é uma vez de falar no simulado. Pergunta é o número da pergunta principal a que ela pertence.
+type Fala struct {
+	Papel          string `json:"papel"` // "entrevistadora" ou "eu"
+	Texto          string `json:"texto"`
+	Pergunta       int    `json:"pergunta"`
+	Aprofundamento bool   `json:"aprofundamento,omitempty"` // pergunta de seguimento da entrevistadora
+	NaoSei         bool   `json:"nao_sei,omitempty"`
+	Falada         bool   `json:"falada,omitempty"` // a resposta veio por voz (transcrita)
+	Fim            bool   `json:"fim,omitempty"`    // a entrevistadora encerrou: não há mais perguntas
+}
+
+// RetornoResposta é o feedback de uma pergunta principal.
+type RetornoResposta struct {
+	Pergunta  int    `json:"pergunta"`
+	Enunciado string `json:"enunciado"`
+	Veredito  string `json:"veredito"`
+	Classe    string `json:"classe"` // "forte", "medio" ou "fraco"
+	Resumo    string `json:"resumo"`
+	Faltou    string `json:"faltou"`
+	TopicoID  int64  `json:"topico_id"`
+	Topico    string `json:"topico"`
+	Cards     int    `json:"cards"`
+}
+
+type FeedbackSimulado struct {
+	Itens       []RetornoResposta `json:"itens"`
+	Boas        int               `json:"boas"` // respostas fortes ou boas
+	ParaEstudar int               `json:"para_estudar"`
+	Cards       int               `json:"cards"`
+	Minutos     int               `json:"minutos"`
+}
+
+type Simulado struct {
+	ID         int64             `json:"id"`
+	Total      int               `json:"total"`
+	Falas      []Fala            `json:"falas"`
+	Feedback   *FeedbackSimulado `json:"feedback"`
+	IniciadoEm string            `json:"iniciado_em"`
+	Encerrado  bool              `json:"encerrado"` // já tem feedback
+	Terminou   bool              `json:"terminou"`  // a entrevista acabou e espera o feedback
+}
+
+// PerguntaAtual é o número da pergunta principal em andamento.
+func (s *Simulado) PerguntaAtual() int {
+	if len(s.Falas) == 0 {
+		return 0
+	}
+	return s.Falas[len(s.Falas)-1].Pergunta
+}
+
+// Aprofundou diz se a entrevistadora já fez a pergunta de seguimento da pergunta atual.
+func (s *Simulado) Aprofundou() bool {
+	for _, f := range s.Falas {
+		if f.Pergunta == s.PerguntaAtual() && f.Aprofundamento {
+			return true
+		}
+	}
+	return false
+}
+
+// Esperando diz se a última fala é da entrevistadora (falta a resposta).
+func (s *Simulado) Esperando() bool {
+	return len(s.Falas) > 0 && s.Falas[len(s.Falas)-1].Papel == "entrevistadora"
+}
+
+// CriarSimulado começa um simulado com a primeira pergunta.
+func CriarSimulado(tx *sql.Tx, preparacaoID int64, total int, primeira string) (*Simulado, error) {
+	falas, _ := json.Marshal([]Fala{{Papel: "entrevistadora", Texto: primeira, Pergunta: 1}})
+	res, err := tx.Exec("INSERT INTO simulados (preparacao_id, total, falas, iniciado_em) VALUES (?, ?, ?, ?)",
+		preparacaoID, total, string(falas), instante(agora()))
+	if err != nil {
+		return nil, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return nil, err
+	}
+	return ObterSimulado(tx, id)
+}
+
+const selectSimulado = "SELECT id, total, falas, COALESCE(feedback, ''), iniciado_em, encerrado_em IS NOT NULL FROM simulados"
+
+func lerSimulado(l linha) (*Simulado, error) {
+	var s Simulado
+	var falas, feedback string
+	if err := l.Scan(&s.ID, &s.Total, &falas, &feedback, &s.IniciadoEm, &s.Encerrado); err != nil {
+		return nil, err
+	}
+	if json.Unmarshal([]byte(falas), &s.Falas) != nil || s.Falas == nil {
+		s.Falas = []Fala{}
+	}
+	s.Terminou = len(s.Falas) > 0 && s.Falas[len(s.Falas)-1].Fim
+	if feedback != "" {
+		s.Feedback = &FeedbackSimulado{}
+		if json.Unmarshal([]byte(feedback), s.Feedback) != nil {
+			s.Feedback = nil
+		}
+	}
+	return &s, nil
+}
+
+// ObterSimulado devolve ErrNaoEncontrado se o simulado não existe ou não é da preparação ativa.
+func ObterSimulado(tx *sql.Tx, id int64) (*Simulado, error) {
+	s, err := lerSimulado(tx.QueryRow(selectSimulado+
+		" WHERE id = ? AND preparacao_id IN (SELECT id FROM preparacoes WHERE ativa = 1)", id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNaoEncontrado
+	}
+	return s, err
+}
+
+// SalvarFalas troca as falas do simulado, que não pode estar encerrado nem ter mudado desde que
+// foi lido com "antes" falas (duas abas respondendo juntas): nesses casos devolve ErrInvalido.
+func SalvarFalas(tx *sql.Tx, id int64, antes int, falas []Fala) error {
+	texto, _ := json.Marshal(falas)
+	res, err := tx.Exec("UPDATE simulados SET falas = ? WHERE id = ? AND encerrado_em IS NULL AND json_array_length(falas) = ?",
+		string(texto), id, antes)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrInvalido
+	}
+	return nil
+}
+
+// DescartarSimulado apaga um simulado ainda sem feedback.
+func DescartarSimulado(tx *sql.Tx, id int64) error {
+	res, err := tx.Exec("DELETE FROM simulados WHERE id = ? AND encerrado_em IS NULL", id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNaoEncontrado
+	}
+	return nil
+}
+
+// Respondeu diz se a pessoa respondeu (ou pulou) alguma pergunta.
+func (s *Simulado) Respondeu() bool {
+	return slices.ContainsFunc(s.Falas, func(f Fala) bool { return f.Papel == "eu" })
+}
+
+// EncerrarSimulado grava o feedback, já com as contas do resumo.
+func EncerrarSimulado(tx *sql.Tx, s *Simulado, itens []RetornoResposta) (*FeedbackSimulado, error) {
+	f := &FeedbackSimulado{Itens: itens}
+	for _, it := range itens {
+		switch it.Classe {
+		case "fraco":
+			f.ParaEstudar++
+		default:
+			f.Boas++
+		}
+		f.Cards += it.Cards
+	}
+	fim := agora()
+	f.Minutos = max(1, int(fim.Sub(lerInstante(s.IniciadoEm))/time.Minute))
+	texto, _ := json.Marshal(f)
+	res, err := tx.Exec("UPDATE simulados SET feedback = ?, encerrado_em = ? WHERE id = ? AND encerrado_em IS NULL",
+		string(texto), instante(fim), s.ID)
+	if err != nil {
+		return nil, err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return nil, ErrInvalido
+	}
+	return f, nil
+}
+
+// ResumoSimulado é uma linha da lista de simulados feitos.
+type ResumoSimulado struct {
+	ID         int64  `json:"id"`
+	IniciadoEm string `json:"iniciado_em"`
+	Respostas  int    `json:"respostas"`
+	Boas       int    `json:"boas"`
+}
+
+// SimuladosDaPreparacao lista os encerrados (o mais recente primeiro) e devolve o aberto, se houver.
+func SimuladosDaPreparacao(tx *sql.Tx, preparacaoID int64) ([]ResumoSimulado, *Simulado, error) {
+	linhas, err := tx.Query(selectSimulado+" WHERE preparacao_id = ? ORDER BY id DESC", preparacaoID)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer linhas.Close()
+	lista := []ResumoSimulado{}
+	var aberto *Simulado
+	for linhas.Next() {
+		s, err := lerSimulado(linhas)
+		if err != nil {
+			return nil, nil, err
+		}
+		switch {
+		case !s.Encerrado && aberto == nil:
+			aberto = s
+		case s.Feedback != nil:
+			lista = append(lista, ResumoSimulado{ID: s.ID, IniciadoEm: s.IniciadoEm,
+				Respostas: len(s.Feedback.Itens), Boas: s.Feedback.Boas})
+		}
+	}
+	return lista, aberto, linhas.Err()
+}

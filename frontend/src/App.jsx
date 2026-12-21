@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, ChartColumn, CircleAlert, List, Menu, MessageCircle, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, Briefcase, ChartColumn, CircleAlert, List, Menu, MessageCircle, X } from 'lucide-react'
 import { api } from './api'
 import Conteudos from './components/Conteudos'
 import Inicio from './components/Inicio'
@@ -10,6 +10,7 @@ import Material from './components/Material'
 import Fim from './components/Fim'
 import Desempenho from './components/Desempenho'
 import Chat from './components/Chat'
+import Preparacao from './components/Preparacao'
 import { Contador, Ilus } from './components/Pecas'
 
 const hojePorExtenso = () =>
@@ -18,7 +19,7 @@ const hojePorExtenso = () =>
 /** menuConta: o menu do login no canto da barra (null com o login desligado). */
 export default function App({ menuConta }) {
   const [estado, setEstado] = useState(null)
-  const [vista, setVista] = useState('hoje') // hoje | desempenho
+  const [vista, setVista] = useState('hoje') // hoje | entrevista | desempenho
   const [tela, setTela] = useState({ tipo: 'inicio' })
   const [painel, setPainel] = useState('centro') // celular: conteudos | centro | chat
   const [gaveta, setGaveta] = useState(false) // tablet: conteúdos por cima
@@ -124,11 +125,41 @@ export default function App({ menuConta }) {
     conteudos.current?.escolher()
   }
 
+  // Rodada e treino da preparação abrem na vista "hoje", mas voltam para a aba Entrevista.
+  const rodada = (cards, c) => {
+    const partes = [c.vencidas && `${c.vencidas} para revisar`, c.novas && `${c.novas} novas`, c.reforco && `${c.reforco} de reforço`]
+    estudar({ cards, tipoSessao: 'preparacao', rotulo: `Entrevista · ${partes.filter(Boolean).join(', ')}`, volta: 'entrevista' })
+  }
+  const treinar = (topicoId) => estudar({ topicoId, tipoSessao: 'preparacao', volta: 'entrevista' })
+
+  const sairDaSessao = () => {
+    if (tela.volta !== 'entrevista') return voltarAoInicio()
+    irPara({ tipo: 'inicio' })
+    trocarVista('entrevista')
+    carregarEstado()
+  }
+  // A rodada da preparação não tem a tela de fim: volta direto ao painel, que mostra a prontidão nova.
+  const fimDaSessao = (resumo) => {
+    if (tela.volta === 'entrevista') return sairDaSessao()
+    irPara({ tipo: 'fim', resumo })
+    carregarEstado()
+  }
+
   const sequencia = estado?.sequencia ?? 0
+  const faltam = estado?.faltam_entrevista
+  const abaEntrevista = vista === 'entrevista' || (vista === 'hoje' && tela.volta === 'entrevista')
   // Toda tela ganha "Voltar", menos o início e a sessão (que tem o "Pausar").
   const temVoltar = tela.tipo !== 'inicio' && tela.tipo !== 'sessao'
   const topicoAberto = tela.tipo === 'aula' ? tela.topicoId : null
   const topicoCarregando = tela.tipo === 'aula' && tela.carregando ? tela.topicoId : null
+
+  const quadroAviso = aviso && (
+    <div className="aviso" role="alert">
+      <CircleAlert className="ic" aria-hidden="true" />
+      <p>{aviso}</p>
+      <button onClick={() => setAviso(null)} aria-label="Fechar aviso"><X className="ic" /></button>
+    </div>
+  )
 
   return (
     <div className={`app${gaveta ? ' gaveta' : ''}`} data-painel={painel}>
@@ -152,8 +183,13 @@ export default function App({ menuConta }) {
             <Menu className="ic" aria-hidden="true" />Conteúdos
           </button>
           <div className="abas" role="tablist" aria-label="Vistas">
-            <button className="aba" role="tab" aria-selected={vista === 'hoje'} onClick={() => trocarVista('hoje')}>
+            <button className="aba" role="tab" aria-selected={vista === 'hoje' && !abaEntrevista}
+              onClick={() => (tela.volta === 'entrevista' ? voltarAoInicio() : trocarVista('hoje'))}>
               <BookOpen className="ic" aria-hidden="true" />Estudar hoje
+            </button>
+            <button className="aba" role="tab" aria-selected={abaEntrevista} onClick={() => trocarVista('entrevista')}>
+              <Briefcase className="ic" aria-hidden="true" />Entrevista
+              {faltam != null && faltam >= 0 && <span className="aba-conta">{faltam === 0 ? 'hoje' : faltam === 1 ? '1 dia' : `${faltam} dias`}</span>}
             </button>
             <button className="aba" role="tab" aria-selected={vista === 'desempenho'} onClick={() => trocarVista('desempenho')}>
               <ChartColumn className="ic" aria-hidden="true" />Desempenho
@@ -173,13 +209,7 @@ export default function App({ menuConta }) {
         <div className="painel-rolagem" ref={rolagem}>
           {vista === 'hoje' ? (
             <div className="centro-inner" role="tabpanel">
-              {aviso && (
-                <div className="aviso" role="alert">
-                  <CircleAlert className="ic" aria-hidden="true" />
-                  <p>{aviso}</p>
-                  <button onClick={() => setAviso(null)} aria-label="Fechar aviso"><X className="ic" /></button>
-                </div>
-              )}
+              {quadroAviso}
               {temVoltar && (
                 <button className="voltar" onClick={voltarAoInicio}>
                   <ArrowLeft className="ic" aria-hidden="true" />Voltar aos cards
@@ -203,6 +233,8 @@ export default function App({ menuConta }) {
                   topicoId={tela.topicoId}
                   cardsIniciais={tela.cards}
                   escopo={tela.escopo}
+                  tipoSessao={tela.tipoSessao}
+                  rotulo={tela.rotulo}
                   buscarDesafios={!!tela.desafios}
                   onCardAtual={setCardAtual}
                   onContagem={setContagem}
@@ -210,9 +242,9 @@ export default function App({ menuConta }) {
                   onDuvida={() => perguntarNoChat('Não entendi a resposta deste card. Pode explicar de outro jeito?')}
                   onTeoria={abrirTeoria}
                   onErro={setAviso}
-                  onPausar={voltarAoInicio}
+                  onPausar={sairDaSessao}
                   onTrocar={trocarEscolha}
-                  onFim={(resumo) => { irPara({ tipo: 'fim', resumo }); carregarEstado() }}
+                  onFim={fimDaSessao}
                 />
               )}
               {tela.tipo === 'aula' && (
@@ -239,6 +271,11 @@ export default function App({ menuConta }) {
                   onErro={setAviso}
                 />
               )}
+            </div>
+          ) : vista === 'entrevista' ? (
+            <div className="centro-inner" role="tabpanel">
+              {quadroAviso}
+              <Preparacao estado={estado} onRodada={rodada} onTreinar={treinar} onMudou={carregarEstado} onErro={setAviso} />
             </div>
           ) : (
             <Desempenho areas={estado?.areas ?? []} onReforcar={(id) => estudar({ topicoId: id })} />

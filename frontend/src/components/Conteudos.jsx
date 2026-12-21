@@ -1,6 +1,6 @@
 import { useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ChevronDown, FileText, ListChecks, Map, Plus } from 'lucide-react'
+import { Briefcase, ChevronDown, FileText, ListChecks, Map, Plus } from 'lucide-react'
 import { corDaArea } from '../util'
 import { Bandeja } from './Escolha'
 import { Caixa, IconeArea, Ilus, Nivel } from './Pecas'
@@ -100,6 +100,7 @@ export default function Conteudos({ ref, estado, topicoAberto, topicoCarregando,
                     : t.devidos ? `${t.devidos} para revisar hoje` : undefined}
               >
                 <span className="nome">{t.nome}</span>
+                {t.entrevista && <span className="prep-marca" title="Faz parte da preparação para a entrevista"><Briefcase className="ic" aria-hidden="true" /></span>}
                 {preparando ? <span className="preparando">preparando</span>
                   : novo ? <span className="selo novo">novo</span>
                     : <Nivel n={t.nivel} />}

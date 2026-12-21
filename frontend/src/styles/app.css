@@ -832,6 +832,9 @@ svg.graf text { font-family: var(--texto); font-size: 11px; fill: var(--apagado)
   .barra-centro .abrir-conteudos { display: none; }
   .barra-centro { padding: 10px 14px; }
   .barra-centro .dia .data { display: none; }
+  .abas { flex: 1 1 100%; }
+  .aba { flex: 1; justify-content: center; padding: 7px 6px; font-size: 13.5px; white-space: nowrap; }
+  .aba .ic, .aba-conta { display: none; }
   .centro .painel-rolagem { padding: 18px 14px 30px; }
   .ficha { padding: 26px 16px 20px; }
   .nav-celular {
