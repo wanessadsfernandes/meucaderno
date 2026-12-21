@@ -21,7 +21,7 @@ const regrasCard = `Rules for each card:
 - "resposta": the expected answer, short (up to 3 sentences). For "aberta", the complete model answer.
 - "contexto": supporting data the question needs (e.g. table schema, code snippet), or "" if there is none.
 - "multipla": exactly 4 plausible options in "opcoes" and the index of the correct one (0 to 3) in "correta". For the other types use "opcoes": [] and "correta": -1.
-- "explicacao": 1 or 2 sentences saying why the answer is correct (for "multipla", also why the others are not).
+- "explicacao": 1 or 2 sentences saying why the answer is correct (for "multipla", also why the others are not). The options are shown in a different random order at each review, so refer to them by their content, never by letter or position ("the first option", "letter B").
 - "nivel": the card's level on the scale.
 - Code, commands, SQL and technical names in backticks, like ` + "`ls -la`" + `.`
 
