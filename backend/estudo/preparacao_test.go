@@ -1,0 +1,303 @@
+package estudo
+
+import (
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	fsrs "github.com/open-spaced-repetition/go-fsrs/v3"
+)
+
+func TestLimitarAteEntrevista(t *testing.T) {
+	ref := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	emDias := func(n int) string { return dia(ref.AddDate(0, 0, n)) }
+	casos := []struct {
+		nome       string
+		entrevista string
+		agendado   uint64
+		quer       uint64
+	}{
+		{"sem preparação não muda", "", 30, 30},
+		{"18 dias: no máximo 9", emDias(18), 30, 9},
+		{"intervalo já curto fica", emDias(18), 4, 4},
+		{"amanhã: 1 dia", emDias(1), 10, 1},
+		{"no dia da entrevista não muda", emDias(0), 10, 10},
+		{"depois da entrevista não muda", emDias(-3), 10, 10},
+		{"fase de minutos não muda", emDias(18), 0, 0},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			e := estadoCard{Card: fsrs.Card{ScheduledDays: c.agendado, Due: ref.Add(time.Duration(c.agendado) * 24 * time.Hour)}}
+			novo := limitarAteEntrevista(e, ref, c.entrevista)
+			if novo.ScheduledDays != c.quer || !novo.Due.Equal(ref.Add(time.Duration(c.quer)*24*time.Hour)) {
+				t.Errorf("agendado %d (vence %v); queria %d", novo.ScheduledDays, novo.Due, c.quer)
+			}
+		})
+	}
+}
+
+// Um tópico que já estudo entra na preparação com cards que só voltariam depois da entrevista.
+func TestIncluirAntecipaRevisoes(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "antecipar.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	relogio := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	defer FixarRelogio(func() time.Time { return relogio })()
+
+	err = b.Transacao(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0);
+			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo')`); err != nil {
+			return err
+		}
+		longe, perto := relogio.AddDate(0, 0, 60), relogio.AddDate(0, 0, 2)
+		for _, due := range []time.Time{longe, perto} {
+			id, err := InserirCard(tx, 1, CardNovo{Tipo: "flash", Pergunta: "p", Resposta: "r", Nivel: 1}, "aula", time.Time{})
+			if err != nil {
+				return err
+			}
+			e := lerEstadoFSRS(estadoFSRSNovo(due))
+			if _, err := tx.Exec("UPDATE cards SET novo = 0, due = ?, fsrs = ? WHERE id = ?", instante(due), gravarEstado(e), id); err != nil {
+				return err
+			}
+		}
+		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 10)), "")
+		if err != nil {
+			return err
+		}
+		if err := IncluirNaPreparacao(tx, prep, []int64{1}); err != nil {
+			return err
+		}
+		var dues [2]string
+		var estado string
+		if err := tx.QueryRow("SELECT due, fsrs FROM cards WHERE id = 1").Scan(&dues[0], &estado); err != nil {
+			return err
+		}
+		if err := tx.QueryRow("SELECT due FROM cards WHERE id = 2").Scan(&dues[1]); err != nil {
+			return err
+		}
+		teto := relogio.AddDate(0, 0, 5) // metade dos 10 dias que faltam
+		if dues[0] != instante(teto) || !lerEstadoFSRS(estado).Due.Equal(teto) {
+			t.Errorf("card de 60 dias vence em %s (fsrs %v); queria %v", dues[0], lerEstadoFSRS(estado).Due, teto)
+		}
+		if dues[1] != instante(perto) {
+			t.Errorf("card que já vencia antes mudou: %s", dues[1])
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPreparacao(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "preparacao.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	relogio := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	defer FixarRelogio(func() time.Time { return relogio })()
+
+	// Tópico 1 (RAG) e 2 (Agentes) entram na preparação; o 3 (Inglês) fica fora.
+	err = b.Transacao(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0), (2, 'Inglês', 1);
+			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo'), (2, 1, 'Agentes', 'ativo'), (3, 2, 'Verbos', 'ativo')`)
+		if err != nil {
+			return err
+		}
+		for topico := int64(1); topico <= 3; topico++ {
+			cards := make([]CardNovo, 4)
+			for i := range cards {
+				cards[i] = CardNovo{Tipo: "flash", Pergunta: "p", Resposta: "r", Nivel: 1}
+			}
+			if topico == 3 {
+				for _, c := range cards {
+					if _, err := InserirCard(tx, topico, c, "aula", time.Time{}); err != nil {
+						return err
+					}
+				}
+				continue
+			}
+			if _, err := InserirPerguntas(tx, topico, cards); err != nil {
+				return err
+			}
+		}
+		id, err := CriarPreparacao(tx, "Engenharia de IA", dia(relogio.AddDate(0, 0, 4)), "")
+		if err != nil {
+			return err
+		}
+		if _, err := CriarPreparacao(tx, "Outra", dia(relogio), ""); !errors.Is(err, ErrJaExiste) {
+			t.Errorf("segunda preparação ativa: %v, queria ErrJaExiste", err)
+		}
+		return IncluirNaPreparacao(tx, id, []int64{1, 2, 2})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = b.Transacao(func(tx *sql.Tx) error {
+		// A revisão do dia não traz os cards novos da preparação, e eles não gastam o limite.
+		dia, err := b.MontarSessao(tx, 0)
+		if err != nil {
+			return err
+		}
+		for _, c := range dia {
+			if c.TopicoID != 3 {
+				t.Errorf("card %d do tópico %d na revisão do dia", c.ID, c.TopicoID)
+			}
+		}
+
+		painel, err := LerPainel(tx)
+		if err != nil {
+			return err
+		}
+		if painel.Faltam != 4 || len(painel.Assuntos) != 2 || painel.Perguntas != 8 || painel.Prontidao != 0 || painel.Delta != nil {
+			t.Errorf("painel inicial: %+v", painel)
+		}
+		if len(painel.Agenda) != 4 || painel.Rodada.Novas != 8 {
+			t.Errorf("agenda %v e rodada %+v", painel.Agenda, painel.Rodada)
+		}
+
+		rodada, comp, err := RodadaDaPreparacao(tx, painel.ID, false)
+		if err != nil {
+			return err
+		}
+		if comp.Novas != 8 || len(rodada) != 8 || rodada[0].TopicoID == rodada[1].TopicoID || !rodada[0].Entrevista {
+			t.Errorf("rodada de 8 novas em rodízio: %+v", comp)
+		}
+
+		// Fácil num card novo daria dias; com a entrevista em 4 dias, volta em no máximo 2.
+		res, err := Avaliar(tx, rodada[0].ID, Resposta{Nota: 4, Sessao: &Sessao{ID: "r1", Tipo: "preparacao"}})
+		if err != nil {
+			return err
+		}
+		if venc := lerEstadoFSRS(res.Card.estadoFSRS).Due; venc.After(relogio.Add(48 * time.Hour)) {
+			t.Errorf("card da preparação vence em %v, depois do teto", venc)
+		}
+		if res.Card.Intervalos["4"] != "em 2 dias" {
+			t.Errorf("previsão do Fácil com teto: %q", res.Card.Intervalos["4"])
+		}
+
+		if painel, err = LerPainel(tx); err != nil {
+			return err
+		}
+		if painel.Rodadas != 1 || painel.Vistas != 1 || painel.Prontidao != 50 {
+			t.Errorf("depois de uma resposta: rodadas %d, vistas %d, prontidão %d", painel.Rodadas, painel.Vistas, painel.Prontidao)
+		}
+
+		// Encerrada, os cards novos voltam para a revisão do dia (dentro do limite).
+		if err := EncerrarPreparacao(tx); err != nil {
+			return err
+		}
+		if dia, err = b.MontarSessao(tx, 0); err != nil {
+			return err
+		}
+		if len(dia) != 11 { // 4 do Inglês + 7 novas (a respondida só vence daqui a 2 dias)
+			t.Errorf("revisão do dia depois de encerrar: %d cards, queria 11", len(dia))
+		}
+		painel, err = LerPainel(tx)
+		if painel != nil {
+			t.Errorf("painel sem preparação ativa: %+v", painel)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSimuladoNoBanco(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "simulado.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	err = b.Transacao(func(tx *sql.Tx) error {
+		prep, err := CriarPreparacao(tx, "IA", dia(hoje()), "")
+		if err != nil {
+			return err
+		}
+		s, err := CriarSimulado(tx, prep, 5, "Primeira?")
+		if err != nil {
+			return err
+		}
+		if !s.Esperando() || s.PerguntaAtual() != 1 || s.Respondeu() || s.Terminou {
+			t.Errorf("simulado novo: %+v", s)
+		}
+		lidas := len(s.Falas)
+		s.Falas = append(s.Falas, Fala{Papel: "eu", Texto: "resposta", Pergunta: 1},
+			Fala{Papel: "entrevistadora", Texto: "E se...?", Pergunta: 1, Aprofundamento: true})
+		if err := SalvarFalas(tx, s.ID, lidas, s.Falas); err != nil {
+			return err
+		}
+		if err := SalvarFalas(tx, s.ID, lidas, s.Falas); !errors.Is(err, ErrInvalido) {
+			t.Errorf("outra aba sobrescreveu a resposta: %v", err)
+		}
+		if s, err = ObterSimulado(tx, s.ID); err != nil {
+			return err
+		}
+		if !s.Aprofundou() || !s.Respondeu() {
+			t.Errorf("depois do seguimento: %+v", s)
+		}
+		f, err := EncerrarSimulado(tx, s, []RetornoResposta{{Pergunta: 1, Classe: "medio", Cards: 2}})
+		if err != nil {
+			return err
+		}
+		if f.Boas != 1 || f.Cards != 2 || f.Minutos < 1 {
+			t.Errorf("feedback: %+v", f)
+		}
+		if err := SalvarFalas(tx, s.ID, len(s.Falas), s.Falas); !errors.Is(err, ErrInvalido) {
+			t.Errorf("simulado encerrado aceitou falas: %v", err)
+		}
+		lista, aberto, err := SimuladosDaPreparacao(tx, prep)
+		if len(lista) != 1 || aberto != nil {
+			t.Errorf("lista %+v, aberto %+v", lista, aberto)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTipoDeSessaoEmBancoAntigo(t *testing.T) {
+	caminho := filepath.Join(t.TempDir(), "antigo.db")
+	antigo, err := sql.Open("sqlite", caminho)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = antigo.Exec(`CREATE TABLE sessoes_estudo (id TEXT PRIMARY KEY,
+		tipo TEXT NOT NULL CHECK (tipo IN ('dia', 'topico', 'escolhida', 'extras')), iniciada_em TEXT NOT NULL);
+		CREATE TABLE revisoes (id INTEGER PRIMARY KEY, card_id INTEGER, topico_id INTEGER NOT NULL, nota INTEGER NOT NULL,
+		nivel INTEGER NOT NULL, resposta_usuario TEXT, revisado_em TEXT NOT NULL, dia TEXT NOT NULL,
+		sessao_id TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL, tempo_resposta_ms INTEGER);
+		INSERT INTO sessoes_estudo VALUES ('s1', 'dia', 'x');
+		INSERT INTO revisoes (topico_id, nota, nivel, revisado_em, dia, sessao_id) VALUES (1, 3, 1, 'x', '2026-12-01', 's1')`)
+	antigo.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 { // a segunda abertura já encontra a tabela nova
+		b, err := Abrir(caminho, 15)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = b.Transacao(func(tx *sql.Tx) error {
+			var sessao string
+			if err := tx.QueryRow("SELECT sessao_id FROM revisoes").Scan(&sessao); err != nil || sessao != "s1" {
+				t.Errorf("revisão perdeu a sessão: %q, %v", sessao, err)
+			}
+			_, err := tx.Exec("INSERT OR IGNORE INTO sessoes_estudo VALUES ('s2', 'preparacao', 'x')")
+			return err
+		})
+		b.Fechar()
+		if err != nil {
+			t.Fatalf("tipo novo de sessão: %v", err)
+		}
+	}
+}

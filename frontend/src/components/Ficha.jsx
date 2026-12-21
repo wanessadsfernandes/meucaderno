@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { BookOpen, Check, CircleHelp, Eye, ListChecks, Lock, Pencil, Sparkles } from 'lucide-react'
+import { BookOpen, Check, CircleHelp, Eye, ListChecks, Lock, MessagesSquare, Pencil, Sparkles } from 'lucide-react'
 import { api, semInternet } from '../api'
 import { aoVerTeoria } from '../teoriaVista'
 import { corDaArea } from '../util'
@@ -139,6 +139,7 @@ export default function Ficha({ card, sessao, onAvaliado, onDuvida, onTeoria, on
           </div>
         </div>
         <div className="ficha-dir">
+          {card.entrevista && <span className="selo novo"><MessagesSquare className="ic" aria-hidden="true" /> Pergunta de entrevista</span>}
           {card.novo && card.origem === 'desafio' && <span className="selo novo"><Sparkles className="ic" aria-hidden="true" /> Pergunta nova</span>}
           {card.novo && card.origem === 'chat' && <span className="selo">Da sua pergunta no chat</span>}
           <Nivel n={card.topico_nivel} />

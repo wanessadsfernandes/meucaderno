@@ -1,0 +1,91 @@
+import { useCallback, useEffect, useState } from 'react'
+import { CalendarDays } from 'lucide-react'
+import { api } from '../api'
+import { Pontos, Seg } from './Pecas'
+import PreparacaoNova from './PreparacaoNova'
+import PreparacaoGeral from './PreparacaoGeral'
+import PreparacaoMateriais from './PreparacaoMateriais'
+import Simulado from './Simulado'
+
+const dataPorExtenso = (dia) =>
+  new Date(`${dia}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+
+function prazo(faltam) {
+  if (faltam > 1) return `faltam ${faltam} dias`
+  if (faltam === 1) return 'é amanhã'
+  if (faltam === 0) return 'é hoje'
+  return 'já passou'
+}
+
+/** Aba Entrevista: sem preparação ativa, a tela de criar; com ela, visão geral, materiais e simulado.
+ *  onRodada(cards, composicao) abre a revisão; onTreinar(id) a prática de um assunto. */
+export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErro }) {
+  const [painel, setPainel] = useState(undefined) // undefined: carregando; null: sem preparação
+  const [vista, setVista] = useState('geral')
+  const [abrindoRodada, setAbrindoRodada] = useState(false)
+
+  const carregar = useCallback(async () => {
+    try {
+      setPainel((await api.preparacao()).preparacao)
+    } catch (e) {
+      onErro(e.message)
+    }
+  }, [onErro])
+
+  useEffect(() => {
+    api.preparacao().then((r) => setPainel(r.preparacao)).catch((e) => onErro(e.message))
+  }, [onErro])
+
+  // Enquanto a IA escreve aulas e perguntas, relê o painel a cada 4 s.
+  const preparando = painel?.assuntos.some((a) => a.preparando) ?? false
+  useEffect(() => {
+    if (!preparando) return
+    const relogio = setInterval(carregar, 4000)
+    return () => clearInterval(relogio)
+  }, [preparando, carregar])
+
+  const mudou = useCallback(() => {
+    carregar()
+    onMudou()
+  }, [carregar, onMudou])
+
+  async function comecarRodada(soFracos = false) {
+    setAbrindoRodada(true)
+    try {
+      const { cards, composicao } = await api.rodada(soFracos)
+      if (cards.length) onRodada(cards, composicao)
+      else onErro('Nenhuma pergunta pronta agora. Se a IA está escrevendo perguntas novas, espere alguns segundos.')
+    } catch (e) {
+      onErro(e.message)
+    } finally {
+      setAbrindoRodada(false)
+    }
+  }
+
+  if (painel === undefined) return <div className="carregando"><Pontos />Carregando a preparação…</div>
+  if (painel === null) return <PreparacaoNova estado={estado} onCriada={mudou} onErro={onErro} />
+
+  return (
+    <>
+      <div className="painel-topo">
+        <div>
+          <p className="prep-prazo">
+            <CalendarDays className="ic" aria-hidden="true" />Entrevista em {dataPorExtenso(painel.data_entrevista)} · {prazo(painel.faltam)}
+          </p>
+          <h1>{painel.vaga}</h1>
+        </div>
+        <Seg rotulo="Vista da preparação" valor={vista} onMudar={setVista}
+          opcoes={[['geral', 'Visão geral'], ['materiais', 'Materiais'], ['simulado', 'Simulado']]} />
+      </div>
+      {vista === 'geral' && (
+        <PreparacaoGeral painel={painel} estado={estado} abrindoRodada={abrindoRodada} onRodada={comecarRodada}
+          onTreinar={onTreinar} onMudou={mudou} onErro={onErro} />
+      )}
+      {vista === 'materiais' && <PreparacaoMateriais painel={painel} onMudou={mudou} onErro={onErro} />}
+      {vista === 'simulado' && (
+        <Simulado aberto={painel.simulado_aberto} feitos={painel.simulados} onMudou={carregar}
+          onRodada={() => comecarRodada()} onErro={onErro} />
+      )}
+    </>
+  )
+}

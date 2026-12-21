@@ -209,19 +209,22 @@ func primeiraRespostaDoDia(estado string, ref time.Time) bool {
 }
 
 // revisarFSRS aplica a nota e devolve o novo estado (para gravar), o vencimento e os minutos
-// até o card voltar nesta sessão (0 = não volta hoje).
-func revisarFSRS(estado string, nota int, ref time.Time, teoria bool) (string, time.Time, int) {
+// até o card voltar nesta sessão (0 = não volta hoje). entrevista é o dia da entrevista quando
+// o tópico está numa preparação ativa ("" se não está).
+func revisarFSRS(estado string, nota int, ref time.Time, teoria bool, entrevista string) (string, time.Time, int) {
 	novo, minutos := agendar(lerEstadoFSRS(estado), nota, ref, teoria)
+	novo = limitarAteEntrevista(novo, ref, entrevista)
 	return gravarEstado(novo), novo.Due, minutos
 }
 
 // previsoes devolve o texto do próximo intervalo de cada nota ("1".."4") para os botões,
 // usando o mesmo agendar da avaliação.
-func previsoes(estado string, ref time.Time, teoria bool) map[string]string {
+func previsoes(estado string, ref time.Time, teoria bool, entrevista string) map[string]string {
 	atual := lerEstadoFSRS(estado)
 	textos := make(map[string]string, 4)
 	for nota := 1; nota <= 4; nota++ {
 		novo, _ := agendar(atual, nota, ref, teoria)
+		novo = limitarAteEntrevista(novo, ref, entrevista)
 		textos[strconv.Itoa(nota)] = intervaloTexto(novo.Due, ref)
 	}
 	return textos

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	_ "github.com/tursodatabase/libsql-client-go/libsql" // driver "libsql" (Turso) em Go puro
 	_ "modernc.org/sqlite"                               // driver "sqlite" em Go puro (sem cgo)
@@ -70,11 +71,11 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE INDEX IF NOT EXISTS idx_cards_due ON cards (due);
 CREATE INDEX IF NOT EXISTS idx_cards_topico ON cards (topico_id);
 
--- Cada revisão aberta (do dia, de um tópico, escolhida ou de perguntas extras) que teve resposta.
+-- Cada revisão aberta que teve resposta (os tipos estão em TiposDeSessao, conferidos no Go).
 -- O id é um UUID do frontend; a linha nasce com a primeira resposta.
 CREATE TABLE IF NOT EXISTS sessoes_estudo (
     id          TEXT PRIMARY KEY,
-    tipo        TEXT NOT NULL CHECK (tipo IN ('dia', 'topico', 'escolhida', 'extras')),
+    tipo        TEXT NOT NULL,
     iniciada_em TEXT NOT NULL
 );
 
@@ -125,6 +126,46 @@ CREATE TABLE IF NOT EXISTS mensagem_cards (
     PRIMARY KEY (mensagem_id, card_id)
 );
 
+-- Preparação para uma entrevista: uma ativa por vez. Os assuntos são tópicos comuns do caderno.
+CREATE TABLE IF NOT EXISTS preparacoes (
+    id              INTEGER PRIMARY KEY,
+    vaga            TEXT NOT NULL,
+    data_entrevista TEXT NOT NULL,
+    descricao_vaga  TEXT NOT NULL DEFAULT '',
+    ativa           INTEGER NOT NULL DEFAULT 1,
+    criada_em       TEXT NOT NULL,
+    encerrada_em    TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_preparacao_ativa ON preparacoes (ativa) WHERE ativa = 1;
+
+CREATE TABLE IF NOT EXISTS preparacao_topicos (
+    preparacao_id INTEGER NOT NULL REFERENCES preparacoes(id) ON DELETE CASCADE,
+    topico_id     INTEGER NOT NULL REFERENCES topicos(id) ON DELETE CASCADE,
+    PRIMARY KEY (preparacao_id, topico_id)
+);
+
+-- Só o registro do material: o arquivo não fica guardado.
+CREATE TABLE IF NOT EXISTS preparacao_materiais (
+    id            INTEGER PRIMARY KEY,
+    preparacao_id INTEGER NOT NULL REFERENCES preparacoes(id) ON DELETE CASCADE,
+    nome          TEXT NOT NULL,
+    tipo          TEXT NOT NULL,
+    modo          TEXT NOT NULL CHECK (modo IN ('extrair', 'criar')),
+    perguntas     INTEGER NOT NULL,
+    criado_em     TEXT NOT NULL
+);
+
+-- Simulado de entrevista: as falas e o feedback ficam em JSON.
+CREATE TABLE IF NOT EXISTS simulados (
+    id            INTEGER PRIMARY KEY,
+    preparacao_id INTEGER NOT NULL REFERENCES preparacoes(id) ON DELETE CASCADE,
+    total         INTEGER NOT NULL,
+    falas         TEXT NOT NULL DEFAULT '[]',
+    feedback      TEXT,
+    iniciado_em   TEXT NOT NULL,
+    encerrado_em  TEXT
+);
+
 -- Login de conta única (pacote acesso): a senha só como hash bcrypt, numa linha só.
 CREATE TABLE IF NOT EXISTS conta (
     id         INTEGER PRIMARY KEY CHECK (id = 1),
@@ -169,8 +210,9 @@ func AbrirTurso(url, token string, novosPorDia int) (*Banco, error) {
 var colunasNovas = []struct{ tabela, coluna, definicao string }{
 	{"revisoes", "sessao_id", "TEXT REFERENCES sessoes_estudo(id) ON DELETE SET NULL"},
 	{"revisoes", "tempo_resposta_ms", "INTEGER"},
-	{"revisoes", "teoria_consultada", "INTEGER"}, // 0 ou 1; nulo nas revisões de antes da coluna
-	{"cards", "ordem", "TEXT"},                   // embaralhar.go
+	{"revisoes", "teoria_consultada", "INTEGER"},          // 0 ou 1; nulo nas revisões de antes da coluna
+	{"cards", "ordem", "TEXT"},                            // embaralhar.go
+	{"cards", "entrevista", "INTEGER NOT NULL DEFAULT 0"}, // pergunta no estilo de entrevista
 }
 
 // preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata
@@ -207,11 +249,45 @@ func preparar(db *sql.DB, novosPorDia int) (*Banco, error) {
 	var err error
 	for range 2 {
 		if err = b.Transacao(criar); err == nil {
-			return b, nil
+			break
 		}
 	}
-	db.Close()
-	return nil, err
+	if err == nil {
+		err = b.tirarCheckDoTipoDeSessao()
+	}
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	return b, nil
+}
+
+// tirarCheckDoTipoDeSessao recria sessoes_estudo sem o CHECK da primeira versão, que não deixava
+// entrar tipos novos. O DROP anula o sessao_id das revisões (ON DELETE SET NULL), então ele é
+// guardado antes e devolvido depois: funciona com as chaves estrangeiras ligadas ou não.
+func (b *Banco) tirarCheckDoTipoDeSessao() error {
+	return b.Transacao(func(tx *sql.Tx) error {
+		var definicao string
+		err := tx.QueryRow("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'sessoes_estudo'").Scan(&definicao)
+		if err != nil || !strings.Contains(definicao, "CHECK") {
+			return err
+		}
+		for _, comando := range []string{
+			"CREATE TABLE sessoes_estudo_nova (id TEXT PRIMARY KEY, tipo TEXT NOT NULL, iniciada_em TEXT NOT NULL)",
+			"INSERT INTO sessoes_estudo_nova SELECT id, tipo, iniciada_em FROM sessoes_estudo",
+			"CREATE TABLE revisoes_sessao (id INTEGER PRIMARY KEY, sessao_id TEXT NOT NULL)",
+			"INSERT INTO revisoes_sessao SELECT id, sessao_id FROM revisoes WHERE sessao_id IS NOT NULL",
+			"DROP TABLE sessoes_estudo",
+			"ALTER TABLE sessoes_estudo_nova RENAME TO sessoes_estudo",
+			"UPDATE revisoes SET sessao_id = (SELECT r.sessao_id FROM revisoes_sessao r WHERE r.id = revisoes.id) WHERE id IN (SELECT id FROM revisoes_sessao)",
+			"DROP TABLE revisoes_sessao",
+		} {
+			if _, err := tx.Exec(comando); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // Fechar libera o arquivo do banco.

@@ -42,18 +42,7 @@ var nomeTipo = map[string]string{"flash": `"flash" (flip the card)`, "multipla":
 // CardsDoMaterial cria cards só com o que está no material. Os cards não são salvos aqui:
 // a pessoa confere, edita e escolhe quais entram (isso é com a API).
 func (c *Cliente) CardsDoMaterial(ctx context.Context, p PedidoMaterial, areas []string, topicos []estudo.TopicoResumido) (*CardsMaterial, error) {
-	// Os blocos da mensagem: primeiro o arquivo (o Claude lê o PDF ou a imagem direto),
-	// depois o pedido em texto. Documento antes da pergunta costuma dar respostas melhores.
-	var blocos []anthropic.BetaContentBlockParamUnion
-	dados := base64.StdEncoding.EncodeToString(p.Arquivo)
-	switch {
-	case p.TipoArquivo == "application/pdf":
-		blocos = append(blocos, anthropic.NewBetaDocumentBlock(anthropic.BetaBase64PDFSourceParam{Data: dados}))
-	case strings.HasPrefix(p.TipoArquivo, "image/"):
-		blocos = append(blocos, anthropic.NewBetaImageBlock(anthropic.BetaBase64ImageSourceParam{
-			Data: dados, MediaType: anthropic.BetaBase64ImageSourceMediaType(p.TipoArquivo)}))
-	}
-	blocos = append(blocos, anthropic.NewBetaTextBlock(promptMaterial(p, areas, topicos)))
+	blocos := append(blocosDoArquivo(p.Arquivo, p.TipoArquivo), anthropic.NewBetaTextBlock(promptMaterial(p, areas, topicos)))
 
 	// Cada card ocupa uns 250 a 400 tokens; 30 cards cabem folgados em 16 mil.
 	res, err := gerarJSONComBlocos[CardsMaterial](ctx, c, blocos, c.modelo, "medium", 16000)
@@ -86,6 +75,20 @@ func (c *Cliente) CardsDoMaterial(ctx context.Context, p PedidoMaterial, areas [
 		res.Icone = "livro"
 	}
 	return res, nil
+}
+
+// blocosDoArquivo põe o PDF ou a imagem como bloco próprio (o Claude lê o arquivo direto); o pedido
+// em texto vem depois: documento antes da pergunta costuma dar respostas melhores.
+func blocosDoArquivo(arquivo []byte, tipo string) []anthropic.BetaContentBlockParamUnion {
+	dados := base64.StdEncoding.EncodeToString(arquivo)
+	switch {
+	case tipo == "application/pdf":
+		return []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaDocumentBlock(anthropic.BetaBase64PDFSourceParam{Data: dados})}
+	case strings.HasPrefix(tipo, "image/"):
+		return []anthropic.BetaContentBlockParamUnion{anthropic.NewBetaImageBlock(anthropic.BetaBase64ImageSourceParam{
+			Data: dados, MediaType: anthropic.BetaBase64ImageSourceMediaType(tipo)})}
+	}
+	return nil
 }
 
 func promptMaterial(p PedidoMaterial, areas []string, topicos []estudo.TopicoResumido) string {

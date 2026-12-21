@@ -1,46 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, FileText, Pencil, Plus, Sparkles, Upload, X } from 'lucide-react'
+import { Check, Pencil, Plus, Sparkles } from 'lucide-react'
 import { api, semInternet } from '../api'
 import { corDaArea, NOME_NIVEL } from '../util'
-import { Cantos, IconeArea, Ilus, Nivel, Pontos } from './Pecas'
+import { Cantos, IconeArea, Ilus, Nivel, Pontos, Seg } from './Pecas'
+import CampoMaterial from './CampoMaterial'
 
 const TIPOS = { flash: 'Virar o card', multipla: 'Múltipla escolha', aberta: 'Resposta escrita' }
 const QUANTIDADES = [5, 10, 20, 30]
 const NOVA_AREA = '__nova__'
-const ACEITOS = '.pdf,.txt,.md,.markdown,image/png,image/jpeg,image/gif,image/webp'
-const MAX_PDF = 20 * 1024 * 1024
-const MAX_IMAGEM = 5 * 1024 * 1024
-
 const textoNivel = (n) => (n === 'auto'
   ? 'A IA começa pelo básico e sobe conforme o material permite.'
   : `Nível ${n}: ${NOME_NIVEL[n]}.`)
-
-function tamanhoArquivo(bytes) {
-  return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
-}
-
-/** Confere o arquivo antes de enviar; devolve a mensagem de erro ou null. */
-function problemaNoArquivo(arquivo) {
-  const nome = arquivo.name.toLowerCase()
-  const pdf = arquivo.type === 'application/pdf' || nome.endsWith('.pdf')
-  const imagem = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(arquivo.type)
-  const texto = /\.(txt|md|markdown)$/.test(nome)
-  if (!pdf && !imagem && !texto) return 'Formato não aceito. Envie PDF, TXT, Markdown ou uma imagem PNG, JPG, GIF ou WebP.'
-  if (pdf && arquivo.size > MAX_PDF) return 'O PDF passa de 20 MB. Envie só as páginas que quer estudar.'
-  if (imagem && arquivo.size > MAX_IMAGEM) return 'A imagem passa de 5 MB. Tire a foto com menos resolução ou recorte a página.'
-  return null
-}
-
-/** Grupo de botões em que só um fica marcado (quantidade, nível, quando...). */
-function Seg({ rotulo, opcoes, valor, onMudar }) {
-  return (
-    <div className="seg" role="group" aria-label={rotulo}>
-      {opcoes.map(([v, texto]) => (
-        <button key={v} type="button" aria-pressed={v === valor} onClick={() => onMudar(v)}>{texto}</button>
-      ))}
-    </div>
-  )
-}
 
 /** Só os campos de um card novo (o que a API de salvar espera). */
 const cardNovo = ({ tipo, pergunta, contexto, resposta, opcoes, correta, explicacao, nivel }) =>
@@ -59,7 +29,6 @@ export default function Material({ estado, onConcluir, onMudou, onErro }) {
   const [fonte, setFonte] = useState('texto')
   const [texto, setTexto] = useState('')
   const [arquivo, setArquivo] = useState(null)
-  const [sobre, setSobre] = useState(false) // arrastando um arquivo por cima
   const [area, setArea] = useState('') // '' = a IA escolhe
   const [areaNova, setAreaNova] = useState('')
   const [topico, setTopico] = useState('')
@@ -87,16 +56,6 @@ export default function Material({ estado, onConcluir, onMudou, onErro }) {
   // o tamanho mínimo do texto o backend confere (e explica, se faltar)
   const temMaterial = fonte === 'texto' ? !!texto.trim() : !!arquivo
   const podeGerar = temMaterial && tipos.size > 0 && !(area === NOVA_AREA && !nomeArea) && !gerando
-
-  function escolherArquivo(f) {
-    if (!f) return
-    const problema = problemaNoArquivo(f)
-    if (problema) {
-      onErro(problema)
-      return
-    }
-    setArquivo(f)
-  }
 
   function alternarTipo(t) {
     setTipos((atual) => {
@@ -279,41 +238,17 @@ export default function Material({ estado, onConcluir, onMudou, onErro }) {
         <Cantos quantos={2} />
         <h1 className="titulo-pag"><Ilus nome="bola" className="titulo-ilus" />Criar cards de um material</h1>
 
-        <section className="campo">
-          <div className="campo-cab">
-            <h3>Seu material</h3>
-            <Seg rotulo="Como enviar o material" opcoes={[['texto', 'Colar texto'], ['arquivo', 'Enviar arquivo']]} valor={fonte} onMudar={setFonte} />
-          </div>
-          {fonte === 'texto' ? (
-            <textarea
-              className="material-texto"
-              aria-label="Texto do material"
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              placeholder="Cole aqui o trecho da apostila, da documentação ou as suas anotações. A IA cria os cards só com o que estiver aqui."
-              maxLength={150000}
-              autoFocus
-            />
-          ) : !arquivo ? (
-            <label
-              className={`soltar${sobre ? ' sobre' : ''}`}
-              onDragOver={(e) => { e.preventDefault(); setSobre(true) }}
-              onDragLeave={() => setSobre(false)}
-              onDrop={(e) => { e.preventDefault(); setSobre(false); escolherArquivo(e.dataTransfer.files[0]) }}
-            >
-              <input type="file" className="sr" accept={ACEITOS} onChange={(e) => escolherArquivo(e.target.files[0])} />
-              <Upload className="ic" aria-hidden="true" />
-              <strong>Solte o arquivo aqui ou clique para escolher</strong>
-              <span>PDF (até 20 MB), TXT, Markdown ou foto de uma página</span>
-            </label>
-          ) : (
-            <div className="arquivo-escolhido">
-              <FileText className="ic" aria-hidden="true" />
-              <span>{arquivo.name} <small>{tamanhoArquivo(arquivo.size)}</small></span>
-              <button type="button" onClick={() => setArquivo(null)} aria-label="Tirar o arquivo"><X className="ic" /></button>
-            </div>
-          )}
-        </section>
+        <CampoMaterial
+          fonte={fonte}
+          onFonte={setFonte}
+          texto={texto}
+          onTexto={setTexto}
+          arquivo={arquivo}
+          onArquivo={setArquivo}
+          onErro={onErro}
+          placeholder="Cole aqui o trecho da apostila, da documentação ou as suas anotações. A IA cria os cards só com o que estiver aqui."
+          dicaArquivo="PDF (até 20 MB), TXT, Markdown ou foto de uma página"
+        />
 
         <div className="mat-opcoes">
           <div className="mat-opcao">

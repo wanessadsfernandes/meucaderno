@@ -14,6 +14,7 @@ import '@fontsource/shantell-sans/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import '@fontsource/jetbrains-mono/latin-500.css'
 import './styles/app.css'
+import './styles/preparacao.css'
 import App from './App.jsx'
 import Acesso from './components/Acesso.jsx'
 

@@ -11,13 +11,13 @@ import (
 func TestIntervaloComTeoria(t *testing.T) {
 	agora := time.Date(2026, 12, 3, 9, 0, 0, 0, time.Local)
 	novo := estadoFSRSNovo(agora)
-	if p := previsoes(novo, agora, true); p["1"] != "em 1 min" || p["2"] != "em 4 min" || p["3"] != "em 8 min" {
+	if p := previsoes(novo, agora, true, ""); p["1"] != "em 1 min" || p["2"] != "em 4 min" || p["3"] != "em 8 min" {
 		t.Errorf("minutos com a teoria (1 fica 1, 5 vira 4, 10 vira 8): %v", p)
 	}
 
 	emDias, ref, _, _ := responder(novo, agora, 3, 3, 3) // já está em dias
-	_, dueNormal, _ := revisarFSRS(emDias, 3, ref, false)
-	_, dueTeoria, _ := revisarFSRS(emDias, 3, ref, true)
+	_, dueNormal, _ := revisarFSRS(emDias, 3, ref, false, "")
+	_, dueTeoria, _ := revisarFSRS(emDias, 3, ref, true, "")
 	normal, teoria := dueNormal.Sub(ref).Hours()/24, dueTeoria.Sub(ref).Hours()/24
 	if teoria != float64(encurtar(int(normal))) || teoria >= normal {
 		t.Errorf("em dias: %.0f com a teoria, %.0f sem", teoria, normal)

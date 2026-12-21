@@ -22,6 +22,11 @@ type IA interface {
 	CardsDoChat(ctx context.Context, pergunta, resposta string, topicos []estudo.TopicoResumido, card *estudo.Card) (*ia.CardsChat, error)
 	CardsDoMaterial(ctx context.Context, p ia.PedidoMaterial, areas []string, topicos []estudo.TopicoResumido) (*ia.CardsMaterial, error)
 	ResponderChat(ctx context.Context, mensagens []ia.MensagemChat, card *estudo.Card, escrever func(string)) error
+	SugerirAssuntos(ctx context.Context, vaga, descricao string, areas []string, topicos []estudo.TopicoResumido) ([]ia.AssuntoSugerido, error)
+	PerguntasEntrevista(ctx context.Context, topico, area string, nivel int, vaga, descricao string, existentes []string, quantidade int) ([]estudo.CardNovo, error)
+	PerguntasDoMaterial(ctx context.Context, p ia.PedidoMaterialEntrevista, assuntos []estudo.TopicoResumido) ([]ia.PerguntaMaterial, error)
+	FalaEntrevistadora(ctx context.Context, p ia.PedidoSimulado, podeAprofundar, ultima bool) (*ia.FalaIA, error)
+	FeedbackSimulado(ctx context.Context, p ia.PedidoSimulado) ([]ia.ItemFeedback, error)
 }
 
 // Garante, na compilação, que *ia.Cliente satisfaz IA.
@@ -70,6 +75,18 @@ func Novo(banco *estudo.Banco, cliente IA, frontend fs.FS) http.Handler {
 	mux.Handle("POST /api/material/gerar", rota(s.gerarCardsMaterial))
 	mux.Handle("POST /api/material/salvar", rota(s.salvarCardsMaterial))
 	mux.Handle("GET /api/desempenho", rota(s.desempenho))
+	mux.Handle("GET /api/preparacao", rota(s.verPreparacao))
+	mux.Handle("POST /api/preparacao", rota(s.criarPreparacao))
+	mux.Handle("POST /api/preparacao/sugerir", rota(s.sugerirAssuntos))
+	mux.Handle("POST /api/preparacao/assuntos", rota(s.incluirAssuntos))
+	mux.Handle("POST /api/preparacao/encerrar", rota(s.encerrarPreparacao))
+	mux.Handle("POST /api/preparacao/rodada", rota(s.rodada))
+	mux.Handle("POST /api/preparacao/materiais", rota(s.anexarMaterial))
+	mux.Handle("POST /api/preparacao/simulados", rota(s.comecarSimulado))
+	mux.Handle("GET /api/preparacao/simulados/{id}", rota(s.verSimulado))
+	mux.Handle("DELETE /api/preparacao/simulados/{id}", rota(s.descartarSimulado))
+	mux.Handle("POST /api/preparacao/simulados/{id}/responder", rota(s.responderSimulado))
+	mux.Handle("POST /api/preparacao/simulados/{id}/encerrar", rota(s.encerrarSimulado))
 	// Qualquer outro /api/... é 404 em JSON (sem isto cairia no frontend e voltaria HTML).
 	mux.Handle("/api/", rota(func(http.ResponseWriter, *http.Request) error {
 		return falha(http.StatusNotFound, "Rota não encontrada.")

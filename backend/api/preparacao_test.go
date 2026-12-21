@@ -1,0 +1,143 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strconv"
+	"testing"
+	"time"
+
+	"meucaderno/backend/estudo"
+)
+
+type respostaPainel struct {
+	Preparacao *estudo.PainelPreparacao `json:"preparacao"`
+}
+
+// esperarPreparo espera a IA (falsa) terminar as perguntas em segundo plano.
+func esperarPreparo(c cliente) *estudo.PainelPreparacao {
+	c.t.Helper()
+	for range 200 {
+		p := pedirOK[respostaPainel](c, "GET", "/api/preparacao", nil).Preparacao
+		preparando := false
+		for _, a := range p.Assuntos {
+			preparando = preparando || a.Preparando
+		}
+		if !preparando {
+			return p
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	c.t.Fatal("o preparo dos assuntos não terminou")
+	return nil
+}
+
+func TestPreparacaoAPI(t *testing.T) {
+	c := novoCliente(t)
+	existente := pedirOK[estudo.Topico](c, "POST", "/api/aprender", map[string]string{"assunto": "Python"})
+
+	c.status("GET", "/api/preparacao", nil, 200)
+	sugestao := pedirOK[struct {
+		Assuntos []assuntoPedido `json:"assuntos"`
+	}](c, "POST", "/api/preparacao/sugerir", map[string]string{"vaga": "Engenharia de IA"})
+	if len(sugestao.Assuntos) != 2 || sugestao.Assuntos[1].TopicoID != existente.ID || sugestao.Assuntos[0].TopicoID != 0 {
+		t.Fatalf("sugestão: %+v", sugestao.Assuntos)
+	}
+
+	data := time.Now().AddDate(0, 0, 10).Format("2006-01-02")
+	criar := map[string]any{"vaga": "Engenharia de IA", "data_entrevista": data, "assuntos": sugestao.Assuntos}
+	c.status("POST", "/api/preparacao", map[string]any{"vaga": "IA", "data_entrevista": "2020-01-01", "assuntos": sugestao.Assuntos}, 422)
+	c.status("POST", "/api/preparacao", criar, 200)
+	c.status("POST", "/api/preparacao", criar, 409)
+
+	painel := esperarPreparo(c)
+	if len(painel.Assuntos) != 2 || painel.Perguntas != 5+estudo.PerguntasPorAssunto*2+5 {
+		t.Fatalf("assuntos com aula e perguntas de entrevista: %+v", painel)
+	}
+
+	rodada := pedirOK[struct {
+		Cards      []estudo.Card     `json:"cards"`
+		Composicao estudo.Composicao `json:"composicao"`
+	}](c, "POST", "/api/preparacao/rodada", map[string]bool{"so_fracos": false})
+	if len(rodada.Cards) != estudo.TamanhoRodada || rodada.Composicao.Novas != estudo.TamanhoRodada {
+		t.Fatalf("rodada: %+v", rodada.Composicao)
+	}
+	c.status("POST", fmt.Sprintf("/api/cards/%d/avaliar", rodada.Cards[0].ID),
+		map[string]any{"nota": 3, "sessao": map[string]string{"id": "rodada-1", "tipo": "preparacao"}}, 200)
+
+	anexar := func(campos map[string]string) {
+		var corpo bytes.Buffer
+		form := multipart.NewWriter(&corpo)
+		for k, v := range campos {
+			form.WriteField(k, v)
+		}
+		form.Close()
+		req := httptest.NewRequest("POST", "/api/preparacao/materiais", &corpo)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		rec := httptest.NewRecorder()
+		c.handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("material: %d %s", rec.Code, rec.Body)
+		}
+	}
+	// Material: uma pergunta cai no primeiro assunto e outra cria um assunto novo.
+	anexar(map[string]string{"texto": "Lista de perguntas da entrevista de IA", "modo": "extrair", "quantidade": "0"})
+	painel = esperarPreparo(c)
+	if len(painel.Assuntos) != 3 || len(painel.Materiais) != 1 || painel.Materiais[0].Perguntas != 2 {
+		t.Fatalf("depois do material: %d assuntos, materiais %+v", len(painel.Assuntos), painel.Materiais)
+	}
+	// Com o assunto escolhido, as duas vão para ele: nenhum assunto novo.
+	escolhido := painel.Assuntos[1]
+	anexar(map[string]string{"texto": "Mais perguntas da entrevista de IA", "modo": "extrair", "quantidade": "0",
+		"topico_id": strconv.FormatInt(escolhido.ID, 10)})
+	painel = esperarPreparo(c)
+	i := slices.IndexFunc(painel.Assuntos, func(a estudo.AssuntoPreparacao) bool { return a.ID == escolhido.ID })
+	if len(painel.Assuntos) != 3 || painel.Assuntos[i].Perguntas != escolhido.Perguntas+2 {
+		t.Fatalf("material com assunto escolhido: %d assuntos, %+v", len(painel.Assuntos), painel.Assuntos[i])
+	}
+
+	// Simulado de 5: a IA falsa aprofunda sempre que pode.
+	sim := pedirOK[estudo.Simulado](c, "POST", "/api/preparacao/simulados", map[string]int{"total": 5})
+	if again := pedirOK[estudo.Simulado](c, "POST", "/api/preparacao/simulados", map[string]int{"total": 5}); again.ID != sim.ID {
+		t.Fatal("com um simulado aberto, começar devolve o mesmo")
+	}
+	responder := fmt.Sprintf("/api/preparacao/simulados/%d/responder", sim.ID)
+	c.status("POST", responder, map[string]string{"texto": ""}, 422)
+	sim = pedirOK[estudo.Simulado](c, "POST", responder, map[string]any{"texto": "minha resposta", "falada": true})
+	if ultima := sim.Falas[len(sim.Falas)-1]; !ultima.Aprofundamento || ultima.Pergunta != 1 || !sim.Falas[1].Falada {
+		t.Fatalf("depois da 1ª resposta: %+v", sim.Falas)
+	}
+	sim = pedirOK[estudo.Simulado](c, "POST", responder, map[string]any{"nao_sei": true})
+	if ultima := sim.Falas[len(sim.Falas)-1]; ultima.Aprofundamento || ultima.Pergunta != 2 {
+		t.Fatalf("depois do seguimento vem a pergunta 2: %+v", sim.Falas)
+	}
+
+	encerrar := fmt.Sprintf("/api/preparacao/simulados/%d/encerrar", sim.ID)
+	sim = pedirOK[estudo.Simulado](c, "POST", encerrar, nil)
+	if !sim.Encerrado || sim.Feedback == nil || len(sim.Feedback.Itens) != 1 || sim.Feedback.Cards != 1 {
+		t.Fatalf("feedback só da pergunta respondida: %+v", sim.Feedback)
+	}
+	c.status("POST", responder, map[string]string{"texto": "tarde demais"}, 409)
+
+	outro := pedirOK[estudo.Simulado](c, "POST", "/api/preparacao/simulados", map[string]int{"total": 8})
+	c.status("POST", fmt.Sprintf("/api/preparacao/simulados/%d/encerrar", outro.ID), nil, 422)
+	c.status("DELETE", fmt.Sprintf("/api/preparacao/simulados/%d", outro.ID), nil, 200)
+
+	painel = pedirOK[respostaPainel](c, "GET", "/api/preparacao", nil).Preparacao
+	if painel.Rodadas != 1 || len(painel.Simulados) != 1 || painel.SimuladoAberto != nil {
+		t.Fatalf("painel no fim: rodadas %d, simulados %+v", painel.Rodadas, painel.Simulados)
+	}
+
+	c.status("POST", "/api/preparacao/encerrar", nil, 200)
+	var vazio map[string]any
+	_, b := c.pedir("GET", "/api/preparacao", nil)
+	if json.Unmarshal(b, &vazio); vazio["preparacao"] != nil {
+		t.Fatalf("depois de encerrar: %s", b)
+	}
+	c.status("POST", "/api/preparacao/rodada", map[string]bool{}, 404)
+}

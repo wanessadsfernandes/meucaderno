@@ -15,7 +15,8 @@ import (
 //   - cards novos das aulas, até o limite diário (NovosPorDia menos os já mostrados hoje);
 //   - cards do chat/material que vencem hoje e as perguntas novas (desafios) não respondidas.
 //
-// Os novos são intercalados com as revisões.
+// Os novos são intercalados com as revisões. Os cards novos dos assuntos da preparação ativa
+// ficam para as rodadas da preparação e não gastam o limite diário.
 func (b *Banco) MontarSessao(tx *sql.Tx, topicoID int64) ([]Card, error) {
 	if topicoID != 0 {
 		return consultarCards(tx, selectCard+" WHERE c.topico_id = ? ORDER BY c.novo, c.due LIMIT ?", topicoID, CardsPorPratica)
@@ -23,25 +24,26 @@ func (b *Banco) MontarSessao(tx *sql.Tx, topicoID int64) ([]Card, error) {
 
 	fim := instante(fimDoDia(agora()))
 	const ativo = " AND t.status = 'ativo'"
+	const foraDaPreparacao = " AND c.topico_id NOT IN (" + topicosDaPreparacao + ")"
 	devidos, err := consultarCards(tx, selectCard+" WHERE c.novo = 0 AND c.due < ?"+ativo+" ORDER BY c.due", fim)
 	if err != nil {
 		return nil, err
 	}
 
 	var apresentadosHoje int
-	err = tx.QueryRow("SELECT COUNT(*) FROM cards WHERE apresentado_em = ? AND origem IN ('aula', 'manual')", dia(hoje())).
-		Scan(&apresentadosHoje)
+	err = tx.QueryRow("SELECT COUNT(*) FROM cards WHERE apresentado_em = ? AND origem IN ('aula', 'manual')"+
+		" AND topico_id NOT IN ("+topicosDaPreparacao+")", dia(hoje())).Scan(&apresentadosHoje)
 	if err != nil {
 		return nil, err
 	}
 	restante := max(0, b.novosPorDia-apresentadosHoje)
-	novos, err := consultarCards(tx, selectCard+" WHERE c.novo = 1 AND c.origem IN ('aula', 'manual')"+ativo+" ORDER BY c.id LIMIT ?", restante)
+	novos, err := consultarCards(tx, selectCard+" WHERE c.novo = 1 AND c.origem IN ('aula', 'manual')"+ativo+foraDaPreparacao+" ORDER BY c.id LIMIT ?", restante)
 	if err != nil {
 		return nil, err
 	}
 
 	extras, err := consultarCards(tx, selectCard+
-		" WHERE c.novo = 1 AND ((c.origem = 'chat' AND c.due < ?) OR c.origem = 'desafio')"+ativo+" ORDER BY c.id", fim)
+		" WHERE c.novo = 1 AND ((c.origem = 'chat' AND c.due < ?) OR c.origem = 'desafio')"+ativo+foraDaPreparacao+" ORDER BY c.id", fim)
 	if err != nil {
 		return nil, err
 	}
@@ -189,8 +191,8 @@ type ResultadoAvaliacao struct {
 }
 
 // TiposDeSessao são as revisões que a pessoa abre: a do dia, a prática de um tópico, a escolhida
-// pela lateral e a de perguntas extras.
-var TiposDeSessao = []string{"dia", "topico", "escolhida", "extras"}
+// pela lateral, a de perguntas extras e a rodada da preparação para entrevista.
+var TiposDeSessao = []string{"dia", "topico", "escolhida", "extras", "preparacao"}
 
 // Sessao é a revisão aberta a que a resposta pertence. O id (um UUID) vem do frontend, e a sessão
 // é gravada na primeira resposta: revisão aberta e largada sem resposta não vira sessão.
@@ -242,7 +244,7 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 	}
 	teoria := r.Teoria && card.TeoriaLiberada // com a teoria fechada no nível, não houve consulta
 	primeiraDoDia := primeiraRespostaDoDia(card.estadoFSRS, ref)
-	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref, teoria)
+	novoEstado, due, voltaEm := revisarFSRS(card.estadoFSRS, nota, ref, teoria, card.entrevistaEm)
 	hojeTxt := dia(hoje())
 
 	_, err = tx.Exec(`UPDATE cards SET fsrs = ?, due = ?, novo = 0, apresentado_em = COALESCE(apresentado_em, ?), ordem = ?

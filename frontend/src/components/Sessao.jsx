@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowDown, ArrowLeft, X } from 'lucide-react'
+import { ArrowDown, ArrowLeft, Briefcase, X } from 'lucide-react'
 import { api, semInternet } from '../api'
 import { NOME_NIVEL } from '../util'
 import { Escopo } from './Escolha'
@@ -8,8 +8,9 @@ import Ficha from './Ficha'
 
 /** Sessão de revisão, como no Anki: quando cada card volta o backend decide (volta_apos).
  *  Na revisão do dia, as perguntas novas da IA chegam em segundo plano e entram no fim.
- *  Na revisão escolhida (escopo), um selo acima do card mostra o que entrou. */
-export default function Sessao({ sessaoId, topicoId, cardsIniciais, escopo, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onTrocar, onFim }) {
+ *  Na revisão escolhida (escopo), um selo acima do card mostra o que entrou.
+ *  tipoSessao fixa o tipo gravado no histórico (a rodada da preparação); rotulo vira um selo acima do card. */
+export default function Sessao({ sessaoId, topicoId, cardsIniciais, escopo, tipoSessao, rotulo, buscarDesafios, onCardAtual, onContagem, onSequencia, onDuvida, onTeoria, onErro, onPausar, onTrocar, onFim }) {
   const [fila, setFila] = useState(null)
   const [pos, setPos] = useState(0)
   const [aguardando, setAguardando] = useState(false)
@@ -54,7 +55,7 @@ export default function Sessao({ sessaoId, topicoId, cardsIniciais, escopo, busc
   }, [topicoId, cardsIniciais, buscarDesafios, onErro, onPausar])
 
   const card = fila && pos < fila.length ? fila[pos] : null
-  const tipo = topicoId ? 'topico' : escopo ? 'escolhida' : buscarDesafios ? 'dia' : 'extras'
+  const tipo = tipoSessao ?? (topicoId ? 'topico' : escopo ? 'escolhida' : buscarDesafios ? 'dia' : 'extras')
   const sessao = sessaoId ? { id: sessaoId, tipo } : null
 
   useEffect(() => {
@@ -125,6 +126,7 @@ export default function Sessao({ sessaoId, topicoId, cardsIniciais, escopo, busc
         <p className="pagina"><strong>{pos + 1}</strong> de {total}{aguardando ? '+' : ''}</p>
       </div>
       {escopo && <Escopo {...escopo} onTrocar={onTrocar} />}
+      {rotulo && <p className="prep-escopo"><Briefcase className="ic" aria-hidden="true" />{rotulo}</p>}
       {semIA && <p className="nota-offline">Sem internet: hoje não há perguntas novas da IA. A revisão segue com os seus cards.</p>}
       {ultimaMudanca && ultimaMudanca.para > ultimaMudanca.de && (
         <div className="festa" role="status">

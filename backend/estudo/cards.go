@@ -94,15 +94,19 @@ type Card struct {
 	// Etapa no contador da sessão: "novo", "aprendendo" (passos de minutos) ou "revisao" (em dias).
 	Etapa          string `json:"etapa"`
 	TeoriaLiberada bool   `json:"teoria_liberada"`
+	Entrevista     bool   `json:"entrevista"` // pergunta no estilo de entrevista (da preparação)
 
 	estadoFSRS      string
-	corretaOriginal int // índice da certa em "opcoes" como estão gravadas (Correta é o da tela)
+	corretaOriginal int    // índice da certa em "opcoes" como estão gravadas (Correta é o da tela)
+	entrevistaEm    string // dia da entrevista, se o tópico está na preparação ativa ("" se não)
 }
 
 const selectCard = `
 SELECT c.id, c.topico_id, t.nome, t.nivel, t.area_id, a.nome, a.slot, a.icone,
        c.tipo, c.pergunta, COALESCE(c.contexto, ''), c.resposta, COALESCE(c.opcoes, '[]'),
-       COALESCE(c.correta, -1), COALESCE(c.explicacao, ''), c.nivel, c.origem, c.novo, c.fsrs, COALESCE(c.ordem, '')
+       COALESCE(c.correta, -1), COALESCE(c.explicacao, ''), c.nivel, c.origem, c.novo, c.fsrs, COALESCE(c.ordem, ''),
+       c.entrevista, COALESCE((SELECT p.data_entrevista FROM preparacao_topicos pt
+           JOIN preparacoes p ON p.id = pt.preparacao_id WHERE pt.topico_id = c.topico_id AND p.ativa = 1), '')
 FROM cards c JOIN topicos t ON t.id = c.topico_id JOIN areas a ON a.id = t.area_id`
 
 // linha aceita *sql.Row e *sql.Rows.
@@ -115,7 +119,7 @@ func lerCard(l linha, ref time.Time) (Card, error) {
 	var opcoes, ordem string
 	err := l.Scan(&c.ID, &c.TopicoID, &c.Topico, &c.TopicoNivel, &c.AreaID, &c.Area, &c.Slot, &c.Icone,
 		&c.Tipo, &c.Pergunta, &c.Contexto, &c.Resposta, &opcoes,
-		&c.Correta, &c.Explicacao, &c.Nivel, &c.Origem, &c.Novo, &c.estadoFSRS, &ordem)
+		&c.Correta, &c.Explicacao, &c.Nivel, &c.Origem, &c.Novo, &c.estadoFSRS, &ordem, &c.Entrevista, &c.entrevistaEm)
 	if err != nil {
 		return c, err
 	}
@@ -123,10 +127,10 @@ func lerCard(l linha, ref time.Time) (Card, error) {
 		c.Opcoes = []string{} // [] no JSON, não null
 	}
 	c.aplicarOrdem(ordem)
-	c.Intervalos = previsoes(c.estadoFSRS, ref, false)
+	c.Intervalos = previsoes(c.estadoFSRS, ref, false, c.entrevistaEm)
 	c.TeoriaLiberada = TeoriaLiberada(c.TopicoNivel)
 	if c.TeoriaLiberada {
-		c.IntervalosTeoria = previsoes(c.estadoFSRS, ref, true)
+		c.IntervalosTeoria = previsoes(c.estadoFSRS, ref, true, c.entrevistaEm)
 	}
 	switch {
 	case c.Novo:

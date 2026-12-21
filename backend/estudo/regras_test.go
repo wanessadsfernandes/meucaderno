@@ -59,7 +59,7 @@ func TestRegras(t *testing.T) {
 		if !primeiraRespostaDoDia(estado, ref) {
 			t.Fatal("card novo: a primeira resposta devia contar")
 		}
-		estado, _, _ = revisarFSRS(estado, 1, ref, false)
+		estado, _, _ = revisarFSRS(estado, 1, ref, false, "")
 		if primeiraRespostaDoDia(estado, ref.Add(time.Minute)) {
 			t.Error("a repetição no mesmo dia não devia contar")
 		}
