@@ -20,7 +20,12 @@ const regrasCard = `Rules for each card:
 - One idea per card. The question must be clear and answerable without seeing the lesson.
 - "resposta": the expected answer, short (up to 3 sentences). For "aberta", the complete model answer.
 - "contexto": supporting data the question needs (e.g. table schema, code snippet), or "" if there is none.
-- "multipla": exactly 4 plausible options in "opcoes" and the index of the correct one (0 to 3) in "correta". For the other types use "opcoes": [] and "correta": -1.
+- "multipla": exactly 4 options in "opcoes" and the index of the correct one (0 to 3) in "correta". For the other types use "opcoes": [] and "correta": -1.
+  The wrong options must be impossible to rule out without knowing the content:
+  - All 4 have about the same length, the same level of detail and the same sentence structure. The correct one must not stand out as the longest, the most complete, the most precise or the most qualified; when it needs a detail, give the wrong ones an equally specific detail.
+  - Each wrong option is a mistake a learner really makes (mixing up related concepts, swapping one detail, a true statement that answers a different question), written with the same technical vocabulary and confidence as the correct one.
+  - No giveaways: no "all/none of the above", no absurd or joke options, no hedging words ("usually", "may") only in some of them, no words echoed from the question only in the correct one.
+  - Check before answering: someone who always picks the longest or most detailed option must not do better than chance.
 - "explicacao": 1 or 2 sentences saying why the answer is correct (for "multipla", also why the others are not).
 - "nivel": the card's level on the scale.
 - Code, commands, SQL and technical names in backticks, like ` + "`ls -la`" + `.`
