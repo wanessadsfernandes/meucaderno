@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CalendarDays } from 'lucide-react'
+import { CalendarDays, Pencil } from 'lucide-react'
 import { api } from '../api'
+import { diaPorExtenso } from '../util'
 import { Pontos, Seg } from './Pecas'
 import PreparacaoNova from './PreparacaoNova'
+import PreparacaoEditar from './PreparacaoEditar'
 import PreparacaoGeral from './PreparacaoGeral'
 import PreparacaoMateriais from './PreparacaoMateriais'
 import Simulado from './Simulado'
-
-const dataPorExtenso = (dia) =>
-  new Date(`${dia}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
 
 function prazo(faltam) {
   if (faltam > 1) return `faltam ${faltam} dias`
@@ -22,6 +21,7 @@ function prazo(faltam) {
 export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErro }) {
   const [painel, setPainel] = useState(undefined) // undefined: carregando; null: sem preparação
   const [vista, setVista] = useState('geral')
+  const [editando, setEditando] = useState(false)
   const [abrindoRodada, setAbrindoRodada] = useState(false)
 
   const carregar = useCallback(async () => {
@@ -64,15 +64,24 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
 
   if (painel === undefined) return <div className="carregando"><Pontos />Carregando a preparação…</div>
   if (painel === null) return <PreparacaoNova estado={estado} onCriada={mudou} onErro={onErro} />
+  if (editando) {
+    const fechar = () => setEditando(false)
+    return <PreparacaoEditar painel={painel} onSalvo={() => { fechar(); mudou() }} onCancelar={fechar} onErro={onErro} />
+  }
 
   return (
     <>
       <div className="painel-topo">
         <div>
           <p className="prep-prazo">
-            <CalendarDays className="ic" aria-hidden="true" />Entrevista em {dataPorExtenso(painel.data_entrevista)} · {prazo(painel.faltam)}
+            <CalendarDays className="ic" aria-hidden="true" />Entrevista em {diaPorExtenso(painel.data_entrevista)} · {prazo(painel.faltam)}
           </p>
-          <h1>{painel.vaga}</h1>
+          <h1 className="prep-titulo">
+            {painel.vaga}
+            <button className="btn-mini escuro" onClick={() => setEditando(true)} title="Editar vaga, data e descrição">
+              <Pencil className="ic" aria-hidden="true" />Editar
+            </button>
+          </h1>
         </div>
         <Seg rotulo="Vista da preparação" valor={vista} onMudar={setVista}
           opcoes={[['geral', 'Visão geral'], ['materiais', 'Materiais'], ['simulado', 'Simulado']]} />

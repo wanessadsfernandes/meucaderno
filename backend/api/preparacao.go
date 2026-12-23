@@ -70,6 +70,17 @@ func lerVaga(vaga, descricao string) error {
 	return nil
 }
 
+// validarDados confere o que se escreve ao criar ou editar a preparação.
+func validarDados(vaga, data, descricao string) error {
+	if err := lerVaga(vaga, descricao); err != nil {
+		return err
+	}
+	if !estudo.DataEntrevistaValida(data) {
+		return invalido("Escolha a data da entrevista, de hoje até um ano para frente.")
+	}
+	return nil
+}
+
 // sugerirAssuntos pede à IA o que costuma cair na entrevista, marcando o que já está no caderno.
 func (s *Servidor) sugerirAssuntos(w http.ResponseWriter, r *http.Request) error {
 	p, err := lerCorpo[struct {
@@ -170,11 +181,8 @@ func (s *Servidor) criarPreparacao(w http.ResponseWriter, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	if err := lerVaga(p.Vaga, p.Descricao); err != nil {
+	if err := validarDados(p.Vaga, p.Data, p.Descricao); err != nil {
 		return err
-	}
-	if !estudo.DataEntrevistaValida(p.Data) {
-		return invalido("Escolha a data da entrevista, de hoje até um ano para frente.")
 	}
 	if err := validarAssuntos(p.Assuntos); err != nil {
 		return err
@@ -194,6 +202,28 @@ func (s *Servidor) criarPreparacao(w http.ResponseWriter, r *http.Request) error
 		return erroDaPreparacao(err)
 	}
 	s.prepararAssuntos(ids, estudo.PerguntasPorAssunto, true)
+	return ok(w, okTrue)
+}
+
+// editarPreparacao troca vaga, data e descrição da preparação ativa.
+func (s *Servidor) editarPreparacao(w http.ResponseWriter, r *http.Request) error {
+	p, err := lerCorpo[struct {
+		Vaga      string `json:"vaga"`
+		Data      string `json:"data_entrevista"`
+		Descricao string `json:"descricao_vaga"`
+	}](w, r)
+	if err != nil {
+		return err
+	}
+	if err := validarDados(p.Vaga, p.Data, p.Descricao); err != nil {
+		return err
+	}
+	err = s.banco.Transacao(func(tx *sql.Tx) error {
+		return estudo.EditarPreparacao(tx, p.Vaga, p.Data, p.Descricao)
+	})
+	if err != nil {
+		return erroDaPreparacao(err)
+	}
 	return ok(w, okTrue)
 }
 

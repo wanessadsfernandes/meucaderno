@@ -60,6 +60,14 @@ func TestPreparacaoAPI(t *testing.T) {
 		t.Fatalf("assuntos com aula e perguntas de entrevista: %+v", painel)
 	}
 
+	// Editar: data, vaga e descrição mudam; data inválida é recusada.
+	novaData := time.Now().AddDate(0, 0, 13).Format("2006-01-02")
+	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "IA", "data_entrevista": "2020-01-01"}, 422)
+	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "Engenharia de agentes", "data_entrevista": novaData, "descricao_vaga": "LLMs em produção"}, 200)
+	if p := esperarPreparo(c); p.Vaga != "Engenharia de agentes" || p.DataEntrevista != novaData || p.DescricaoVaga != "LLMs em produção" || p.Faltam != 13 {
+		t.Fatalf("depois de editar: %+v", p.Preparacao)
+	}
+
 	rodada := pedirOK[struct {
 		Cards      []estudo.Card     `json:"cards"`
 		Composicao estudo.Composicao `json:"composicao"`

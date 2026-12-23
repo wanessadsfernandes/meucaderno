@@ -1,22 +1,15 @@
 import { useState } from 'react'
 import { Briefcase, Plus, RotateCcw, Sparkles } from 'lucide-react'
 import { api } from '../api'
-import { corDaArea } from '../util'
+import { corDaArea, diaDaqui } from '../util'
 import { Cantos, Ilus, Pontos } from './Pecas'
 import NovoAssunto from './NovoAssunto'
-
-// Dia local (AAAA-MM-DD) daqui a n dias.
-function diaDaqui(n) {
-  const d = new Date()
-  d.setDate(d.getDate() + n)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+import CamposVaga from './CamposVaga'
 
 /** Criar a preparação: a vaga, a data e a descrição; a IA sugere os assuntos e você escolhe. */
 export default function PreparacaoNova({ estado, onCriada, onErro }) {
   const [vaga, setVaga] = useState('')
   const [data, setData] = useState(() => diaDaqui(14))
-  const [hoje] = useState(() => diaDaqui(0))
   const [descricao, setDescricao] = useState('')
   const [assuntos, setAssuntos] = useState(null) // sugeridos e incluídos, cada um com "marcado"
   const [ocupado, setOcupado] = useState(null) // null | 'sugerindo' | 'criando'
@@ -66,20 +59,7 @@ export default function PreparacaoNova({ estado, onCriada, onErro }) {
 
       <form className="ficha material form prep-form" style={{ '--cor': 'var(--ouro)' }} onSubmit={sugerir}>
         <Cantos quantos={2} />
-        <div className="grade-campos prep-grade">
-          <label>Para que vaga
-            <input value={vaga} onChange={(e) => setVaga(e.target.value)} maxLength={120} placeholder="Ex.: Engenharia de IA: agentes e LLMs" autoFocus />
-          </label>
-          <label>Data da entrevista
-            <input type="date" value={data} min={hoje} onChange={(e) => setData(e.target.value)} />
-          </label>
-        </div>
-        <section className="campo">
-          <div className="campo-cab"><h3>Descrição da vaga <span className="opcional">(opcional, ajuda muito)</span></h3></div>
-          <textarea className="material-texto prep-vaga" aria-label="Descrição da vaga" value={descricao} maxLength={20000}
-            onChange={(e) => setDescricao(e.target.value)}
-            placeholder="Cole aqui o anúncio da vaga: responsabilidades, requisitos, tecnologias. Arquivos com perguntas ou apostilas você anexa depois, em Materiais." />
-        </section>
+        <CamposVaga vaga={vaga} onVaga={setVaga} data={data} onData={setData} descricao={descricao} onDescricao={setDescricao} />
         <div className="acoes" style={{ marginTop: 14 }}>
           <button className={`btn${assuntos ? ' sec' : ''}`} type="submit" disabled={!!ocupado || vaga.trim().length < 2}>
             {ocupado === 'sugerindo' ? <><Pontos />A IA está pensando nos assuntos…</>
