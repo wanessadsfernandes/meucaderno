@@ -40,5 +40,16 @@ export function nomeDoDia(data, agora = new Date()) {
   return data.toLocaleDateString('pt-BR', opcoes)
 }
 
+/** Dia local (AAAA-MM-DD) daqui a n dias. */
+export function diaDaqui(n) {
+  const d = new Date()
+  d.setDate(d.getDate() + n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** "2027-01-08" vira "8 de janeiro". */
+export const diaPorExtenso = (dia) =>
+  new Date(`${dia}T12:00:00`).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })
+
 /** "14:32" */
 export const hora = (data) => data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })

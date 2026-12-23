@@ -88,6 +88,21 @@ func CriarPreparacao(tx *sql.Tx, vaga, dataEntrevista, descricao string) (int64,
 	return res.LastInsertId()
 }
 
+// EditarPreparacao troca vaga, data e descrição da preparação ativa (ErrNaoEncontrado se não há).
+// As revisões que cairiam depois da data nova são antecipadas.
+func EditarPreparacao(tx *sql.Tx, vaga, dataEntrevista, descricao string) error {
+	atual, err := PreparacaoAtiva(tx)
+	if err != nil || atual == nil {
+		return cmp.Or(err, ErrNaoEncontrado)
+	}
+	_, err = tx.Exec("UPDATE preparacoes SET vaga = ?, data_entrevista = ?, descricao_vaga = ? WHERE id = ?",
+		strings.TrimSpace(vaga), dataEntrevista, strings.TrimSpace(descricao), atual.ID)
+	if err != nil {
+		return err
+	}
+	return anteciparRevisoes(tx, atual.ID, dataEntrevista)
+}
+
 // IncluirNaPreparacao junta tópicos à preparação (os que já estão nela ficam como estão) e traz
 // para antes da entrevista os cards deles que só voltariam depois dela.
 func IncluirNaPreparacao(tx *sql.Tx, preparacaoID int64, topicos []int64) error {
@@ -99,50 +114,22 @@ func IncluirNaPreparacao(tx *sql.Tx, preparacaoID int64, topicos []int64) error 
 		if _, err := tx.Exec("INSERT OR IGNORE INTO preparacao_topicos (preparacao_id, topico_id) VALUES (?, ?)", preparacaoID, id); err != nil {
 			return err
 		}
-		if err := anteciparRevisoes(tx, id, entrevista); err != nil {
-			return err
-		}
 	}
-	return nil
+	return anteciparRevisoes(tx, preparacaoID, entrevista)
 }
 
-// anteciparRevisoes aplica aos cards já revisados do tópico o mesmo teto de limitarAteEntrevista,
-// contado de hoje: quem venceria depois do teto passa a vencer nele.
-func anteciparRevisoes(tx *sql.Tx, topicoID int64, entrevista string) error {
+// anteciparRevisoes aplica aos cards já revisados da preparação o mesmo teto de
+// limitarAteEntrevista, contado de hoje: quem venceria depois do teto passa a vencer nele.
+func anteciparRevisoes(tx *sql.Tx, preparacaoID int64, entrevista string) error {
 	faltam := diasEntre(agora(), lerDia(entrevista))
 	if faltam <= 0 {
 		return nil
 	}
-	teto := agora().Add(time.Duration(max(1, faltam/2)) * 24 * time.Hour)
-	linhas, err := tx.Query("SELECT id, fsrs FROM cards WHERE topico_id = ? AND novo = 0 AND due > ?", topicoID, instante(teto))
-	if err != nil {
-		return err
-	}
-	type card struct {
-		id   int64
-		fsrs string
-	}
-	var cards []card
-	for linhas.Next() {
-		var c card
-		if err := linhas.Scan(&c.id, &c.fsrs); err != nil {
-			linhas.Close()
-			return err
-		}
-		cards = append(cards, c)
-	}
-	linhas.Close()
-	if err := linhas.Err(); err != nil {
-		return err
-	}
-	for _, c := range cards {
-		e := lerEstadoFSRS(c.fsrs)
-		e.Due = teto
-		if _, err := tx.Exec("UPDATE cards SET fsrs = ?, due = ? WHERE id = ?", gravarEstado(e), instante(teto), c.id); err != nil {
-			return err
-		}
-	}
-	return nil
+	teto := instante(agora().Add(time.Duration(max(1, faltam/2)) * 24 * time.Hour))
+	_, err := tx.Exec(`UPDATE cards SET due = ?, fsrs = json_set(fsrs, '$.Due', ?)
+		WHERE novo = 0 AND due > ? AND topico_id IN (SELECT topico_id FROM preparacao_topicos WHERE preparacao_id = ?)`,
+		teto, teto, teto, preparacaoID)
+	return err
 }
 
 // EncerrarPreparacao desliga a preparação ativa: os cards seguem no caderno, no ritmo normal.

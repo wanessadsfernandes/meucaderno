@@ -93,6 +93,71 @@ func TestIncluirAntecipaRevisoes(t *testing.T) {
 	}
 }
 
+func TestEditarPreparacao(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "editar.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	relogio := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	defer FixarRelogio(func() time.Time { return relogio })()
+
+	err = b.Transacao(func(tx *sql.Tx) error {
+		if err := EditarPreparacao(tx, "IA", dia(relogio), ""); !errors.Is(err, ErrNaoEncontrado) {
+			t.Errorf("sem preparação ativa: %v", err)
+		}
+		if _, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0);
+			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo')`); err != nil {
+			return err
+		}
+		id, err := InserirCard(tx, 1, CardNovo{Tipo: "flash", Pergunta: "p", Resposta: "r", Nivel: 1}, "aula", time.Time{})
+		if err != nil {
+			return err
+		}
+		emNove := relogio.AddDate(0, 0, 9)
+		if _, err := tx.Exec("UPDATE cards SET novo = 0, due = ?, fsrs = ? WHERE id = ?", instante(emNove), estadoFSRSNovo(emNove), id); err != nil {
+			return err
+		}
+		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 20)), "")
+		if err != nil {
+			return err
+		}
+		if err := IncluirNaPreparacao(tx, prep, []int64{1}); err != nil { // teto de 10 dias: o card fica
+			return err
+		}
+
+		// Para mais longe: nada muda nos cards.
+		if err := EditarPreparacao(tx, " Agentes ", dia(relogio.AddDate(0, 0, 30)), " LLMs "); err != nil {
+			return err
+		}
+		var due string
+		tx.QueryRow("SELECT due FROM cards WHERE id = ?", id).Scan(&due)
+		if due != instante(emNove) {
+			t.Errorf("data mais longe mexeu no card: %s", due)
+		}
+		p, err := PreparacaoAtiva(tx)
+		if err != nil {
+			return err
+		}
+		if p.Vaga != "Agentes" || p.DescricaoVaga != "LLMs" || p.Faltam != 30 {
+			t.Errorf("dados editados: %+v", p)
+		}
+
+		// Para mais perto (6 dias, teto de 3): o card que venceria em 9 dias é antecipado.
+		if err := EditarPreparacao(tx, "Agentes", dia(relogio.AddDate(0, 0, 6)), ""); err != nil {
+			return err
+		}
+		tx.QueryRow("SELECT due FROM cards WHERE id = ?", id).Scan(&due)
+		if due != instante(relogio.AddDate(0, 0, 3)) {
+			t.Errorf("data mais perto: card vence em %s", due)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPreparacao(t *testing.T) {
 	b, err := Abrir(filepath.Join(t.TempDir(), "preparacao.db"), 15)
 	if err != nil {

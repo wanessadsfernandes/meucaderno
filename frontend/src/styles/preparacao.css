@@ -176,3 +176,7 @@
 @media (prefers-reduced-motion: reduce) {
   .voz-onda i { animation: none; }
 }
+
+/* título com o botão de editar */
+.prep-titulo { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prep-titulo .btn-mini { font-family: var(--texto); }

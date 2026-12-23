@@ -128,6 +128,7 @@ export const api = {
   preparacao: () => pedir('/preparacao'),
   sugerirAssuntos: (vaga, descricao) => pedir('/preparacao/sugerir', { metodo: 'POST', corpo: { vaga, descricao } }),
   criarPreparacao: (dados) => pedir('/preparacao', { metodo: 'POST', corpo: dados }),
+  editarPreparacao: (dados) => pedir('/preparacao', { metodo: 'PATCH', corpo: dados }),
   incluirAssuntos: (assuntos) => pedir('/preparacao/assuntos', { metodo: 'POST', corpo: { assuntos } }),
   encerrarPreparacao: () => pedir('/preparacao/encerrar', { metodo: 'POST' }),
   rodada: (soFracos) => pedir('/preparacao/rodada', { metodo: 'POST', corpo: { so_fracos: soFracos } }),
