@@ -290,7 +290,7 @@ function Feedback({ sim, onVoltar, onRodada }) {
         <div className="kpis">
           <div className="kpi heroi"><strong>{f.boas} de {f.itens.length}</strong><span>respostas boas ou fortes</span></div>
           <div className="kpi"><strong>{f.para_estudar}</strong><span>para estudar</span></div>
-          <div className="kpi"><strong>{f.cards}</strong><span>{f.cards === 1 ? 'card criado das lacunas' : 'cards criados das lacunas'}</span></div>
+          <div className="kpi"><strong>{f.cards}</strong><span>{f.cards === 1 ? 'card criado' : 'cards criados'}</span></div>
           <div className="kpi"><strong>{f.minutos} min</strong><span>de simulado</span></div>
         </div>
       </section>
@@ -313,7 +313,9 @@ function Feedback({ sim, onVoltar, onRodada }) {
         )}
         <button className="btn sec grande" onClick={onVoltar}><MessagesSquare className="ic" aria-hidden="true" />Outro simulado</button>
       </div>
-      {f.cards > 0 && <p className="campo-dica">Os cards das lacunas entram nas próximas rodadas e contam na prontidão.</p>}
+      {f.itens.some((r) => r.topico_id) && (
+        <p className="campo-dica">As respostas contam no acerto e no nível dos assuntos; os cards novos entram nas próximas rodadas.</p>
+      )}
     </>
   )
 }

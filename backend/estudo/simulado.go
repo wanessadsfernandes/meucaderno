@@ -1,13 +1,16 @@
 package estudo
 
 // Simulado de entrevista: a entrevistadora (a IA) faz Total perguntas principais e pode aprofundar
-// cada uma uma vez; no fim, cada resposta ganha um feedback e as lacunas viram cards.
+// cada uma uma vez. No fim, cada resposta ganha um feedback, conta como uma resposta do assunto
+// (acerto, prontidão e nível) e vira cards: as fortes para aprofundar e fixar, as outras para as lacunas.
 
 import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -33,10 +36,15 @@ type RetornoResposta struct {
 	Classe    string `json:"classe"` // "forte", "medio" ou "fraco"
 	Resumo    string `json:"resumo"`
 	Faltou    string `json:"faltou"`
-	TopicoID  int64  `json:"topico_id"`
+	TopicoID  int64  `json:"topico_id"` // 0: a pergunta não é de nenhum assunto (fica fora da avaliação)
 	Topico    string `json:"topico"`
+	Nivel     int    `json:"nivel"` // da pergunta, na escala
 	Cards     int    `json:"cards"`
 }
+
+// notaDaClasse é a nota com que cada resposta entra nas revisões do assunto: forte e média acertam.
+// Classe desconhecida fica com 0: conta como para estudar e fica fora da avaliação.
+var notaDaClasse = map[string]int{"forte": 4, "medio": 3, "fraco": 1}
 
 type FeedbackSimulado struct {
 	Itens       []RetornoResposta `json:"itens"`
@@ -157,15 +165,57 @@ func (s *Simulado) Respondeu() bool {
 	return slices.ContainsFunc(s.Falas, func(f Fala) bool { return f.Papel == "eu" })
 }
 
-// EncerrarSimulado grava o feedback, já com as contas do resumo.
+// respostaDa junta o que a pessoa respondeu na pergunta principal n (seguimento incluído); nil se
+// ela só disse que não sabia.
+func (s *Simulado) respostaDa(n int) *string {
+	var partes []string
+	for _, f := range s.Falas {
+		if f.Papel == "eu" && f.Pergunta == n && !f.NaoSei {
+			partes = append(partes, f.Texto)
+		}
+	}
+	if len(partes) == 0 {
+		return nil
+	}
+	texto := strings.Join(partes, "\n\n")
+	return &texto
+}
+
+// avaliarRespostas grava cada resposta com assunto como uma revisão dele, numa sessão "simulado",
+// e aplica o acerto ou erro ao nível do tópico, como uma resposta de card.
+func avaliarRespostas(tx *sql.Tx, s *Simulado, itens []RetornoResposta) error {
+	sessao := fmt.Sprintf("simulado-%d", s.ID)
+	ref, hojeTxt := instante(agora()), dia(hoje())
+	for _, it := range itens {
+		nota, ok := notaDaClasse[it.Classe]
+		if it.TopicoID == 0 || !ok {
+			continue
+		}
+		// A sessão nasce com a primeira resposta avaliada: sem nenhuma, não fica sessão vazia.
+		_, err := tx.Exec("INSERT OR IGNORE INTO sessoes_estudo (id, tipo, iniciada_em) VALUES (?, 'simulado', ?)", sessao, s.IniciadoEm)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO revisoes (topico_id, nota, nivel, resposta_usuario, revisado_em, dia, sessao_id)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, it.TopicoID, nota, it.Nivel, s.respostaDa(it.Pergunta), ref, hojeTxt, sessao)
+		if err != nil {
+			return err
+		}
+		if _, _, err := atualizarNivelDoTopico(tx, it.TopicoID, it.Nivel, nota >= 3, hojeTxt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// EncerrarSimulado grava o feedback, já com as contas do resumo, e a avaliação das respostas.
 func EncerrarSimulado(tx *sql.Tx, s *Simulado, itens []RetornoResposta) (*FeedbackSimulado, error) {
 	f := &FeedbackSimulado{Itens: itens}
 	for _, it := range itens {
-		switch it.Classe {
-		case "fraco":
-			f.ParaEstudar++
-		default:
+		if notaDaClasse[it.Classe] >= 3 {
 			f.Boas++
+		} else {
+			f.ParaEstudar++
 		}
 		f.Cards += it.Cards
 	}
@@ -179,6 +229,9 @@ func EncerrarSimulado(tx *sql.Tx, s *Simulado, itens []RetornoResposta) (*Feedba
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
 		return nil, ErrInvalido
+	}
+	if err := avaliarRespostas(tx, s, itens); err != nil {
+		return nil, err
 	}
 	return f, nil
 }
