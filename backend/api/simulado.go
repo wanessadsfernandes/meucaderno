@@ -166,7 +166,7 @@ func (s *Servidor) responderSimulado(w http.ResponseWriter, r *http.Request) err
 	return ok(w, sim)
 }
 
-// encerrarSimulado pede o feedback das perguntas respondidas e grava os cards das lacunas.
+// encerrarSimulado pede o feedback das perguntas respondidas e grava a avaliação e os cards delas.
 // Pode ser chamado no meio: a pergunta ainda sem resposta fica de fora.
 func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) error {
 	id, err := lerID(r)
@@ -208,8 +208,9 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 		retornos := make([]estudo.RetornoResposta, 0, len(itens))
 		for _, it := range itens {
 			ret := estudo.RetornoResposta{Pergunta: it.Pergunta, Enunciado: it.Enunciado, Veredito: it.Veredito,
-				Classe: it.Classe, Resumo: it.Resumo, Faltou: it.Faltou}
-			if nome, ok := nomes[it.TopicoID]; ok && len(it.Cards) > 0 {
+				Classe: it.Classe, Resumo: it.Resumo, Faltou: it.Faltou, Nivel: it.Nivel}
+			// Só pergunta de um assunto da preparação ganha cards e entra na avaliação.
+			if nome, ok := nomes[it.TopicoID]; ok {
 				if _, err := estudo.InserirPerguntas(tx, it.TopicoID, it.Cards); err != nil {
 					return err
 				}

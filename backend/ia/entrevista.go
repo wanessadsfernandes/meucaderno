@@ -75,6 +75,7 @@ type ItemFeedback struct {
 	Resumo    string            `json:"resumo"`
 	Faltou    string            `json:"faltou"`
 	TopicoID  int64             `json:"topico_id"`
+	Nivel     int               `json:"nivel"` // da pergunta, na escala: conta para o nível do tópico
 	Cards     []estudo.CardNovo `json:"cards"`
 }
 
@@ -303,7 +304,8 @@ For each main question the candidate answered (or skipped), write an item:
 - "resumo": one sentence on what worked or did not, citing the candidate's answer (follow-ups included).
 - "faltou": what a strong answer would add, concretely (empty for "forte").
 - "topico_id": the subject id the question belongs to (-1 if none).
-- "cards": for "medio" and "fraco", 1 to 3 cards that train exactly what was missing (none for "forte").
+- "nivel": the level of the main question on the scale.
+- "cards": for "forte", exactly 2 cards: one going a step deeper (the follow-up an interviewer would ask next, one level above the question) and one fixing the answer (the question itself, with a well-organized model answer built from what the candidate said). For "medio" and "fraco", 1 to 3 cards that train exactly what was missing.
 Spoken answers were transcribed by the browser: ignore transcription mistakes and filler words.
 
 %s
@@ -314,6 +316,7 @@ Spoken answers were transcribed by the browser: ignore transcription mistakes an
 		return nil, err
 	}
 	for i := range dados.Itens {
+		dados.Itens[i].Nivel = min(max(dados.Itens[i].Nivel, 1), 5)
 		dados.Itens[i].Cards = estudo.LimparCards(dados.Itens[i].Cards, 2)
 		dados.Itens[i].Cards = dados.Itens[i].Cards[:min(len(dados.Itens[i].Cards), 3)]
 	}

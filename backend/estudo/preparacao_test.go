@@ -3,6 +3,7 @@ package estudo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -282,6 +283,10 @@ func TestSimuladoNoBanco(t *testing.T) {
 	}
 	defer b.Fechar()
 	err = b.Transacao(func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0);
+			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo'), (2, 1, 'Agentes', 'ativo')`); err != nil {
+			return err
+		}
 		prep, err := CriarPreparacao(tx, "IA", dia(hoje()), "")
 		if err != nil {
 			return err
@@ -295,7 +300,8 @@ func TestSimuladoNoBanco(t *testing.T) {
 		}
 		lidas := len(s.Falas)
 		s.Falas = append(s.Falas, Fala{Papel: "eu", Texto: "resposta", Pergunta: 1},
-			Fala{Papel: "entrevistadora", Texto: "E se...?", Pergunta: 1, Aprofundamento: true})
+			Fala{Papel: "entrevistadora", Texto: "E se...?", Pergunta: 1, Aprofundamento: true},
+			Fala{Papel: "eu", Texto: "seguimento", Pergunta: 1})
 		if err := SalvarFalas(tx, s.ID, lidas, s.Falas); err != nil {
 			return err
 		}
@@ -308,21 +314,63 @@ func TestSimuladoNoBanco(t *testing.T) {
 		if !s.Aprofundou() || !s.Respondeu() {
 			t.Errorf("depois do seguimento: %+v", s)
 		}
-		f, err := EncerrarSimulado(tx, s, []RetornoResposta{{Pergunta: 1, Classe: "medio", Cards: 2}})
+		f, err := EncerrarSimulado(tx, s, []RetornoResposta{
+			{Pergunta: 1, Classe: "medio", TopicoID: 1, Nivel: 1, Cards: 2},
+			{Pergunta: 2, Classe: "fraco", TopicoID: 2, Nivel: 1, Cards: 1},
+			{Pergunta: 3, Classe: "forte"},              // sem assunto: fica fora da avaliação
+			{Pergunta: 4, Classe: "médio", TopicoID: 1}, // classe desconhecida: para estudar, fora da avaliação
+		})
 		if err != nil {
 			return err
 		}
-		if f.Boas != 1 || f.Cards != 2 || f.Minutos < 1 {
+		if f.Boas != 2 || f.ParaEstudar != 2 || f.Cards != 3 || f.Minutos < 1 {
 			t.Errorf("feedback: %+v", f)
+		}
+		// Cada resposta com assunto virou uma revisão dele (média acerta, fraca erra) e entrou na janela do nível.
+		var avaliacao string
+		err = tx.QueryRow(`SELECT group_concat(topico_id || ':' || nota || ':' || COALESCE(resposta_usuario, '-') || ':' || sessao_id, ' ')
+			FROM (SELECT * FROM revisoes ORDER BY id)`).Scan(&avaliacao)
+		if err != nil {
+			return err
+		}
+		quer := fmt.Sprintf("1:3:resposta\n\nseguimento:simulado-%d 2:1:-:simulado-%d", s.ID, s.ID)
+		if avaliacao != quer {
+			t.Errorf("revisões do simulado: %q, queria %q", avaliacao, quer)
+		}
+		var janelas string
+		err = tx.QueryRow("SELECT group_concat(janela, ' ') FROM (SELECT janela FROM topicos ORDER BY id)").Scan(&janelas)
+		if err != nil {
+			return err
+		}
+		if janelas != "[true] [false]" {
+			t.Errorf("janelas de nível: %s", janelas)
 		}
 		if err := SalvarFalas(tx, s.ID, len(s.Falas), s.Falas); !errors.Is(err, ErrInvalido) {
 			t.Errorf("simulado encerrado aceitou falas: %v", err)
 		}
 		lista, aberto, err := SimuladosDaPreparacao(tx, prep)
+		if err != nil {
+			return err
+		}
 		if len(lista) != 1 || aberto != nil {
 			t.Errorf("lista %+v, aberto %+v", lista, aberto)
 		}
-		return err
+		// Sem nenhuma resposta de assunto, o simulado não deixa sessão vazia.
+		outro, err := CriarSimulado(tx, prep, 5, "Outra?")
+		if err != nil {
+			return err
+		}
+		if _, err := EncerrarSimulado(tx, outro, []RetornoResposta{{Pergunta: 1, Classe: "forte"}}); err != nil {
+			return err
+		}
+		var sessoes int
+		if err := tx.QueryRow("SELECT COUNT(*) FROM sessoes_estudo").Scan(&sessoes); err != nil {
+			return err
+		}
+		if sessoes != 1 {
+			t.Errorf("sessões: %d, queria só a do primeiro simulado", sessoes)
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)

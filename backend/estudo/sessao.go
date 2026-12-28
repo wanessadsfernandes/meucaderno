@@ -191,7 +191,8 @@ type ResultadoAvaliacao struct {
 }
 
 // TiposDeSessao são as revisões que a pessoa abre: a do dia, a prática de um tópico, a escolhida
-// pela lateral, a de perguntas extras e a rodada da preparação para entrevista.
+// pela lateral, a de perguntas extras e a rodada da preparação para entrevista. O simulado de
+// entrevista também grava uma sessão (tipo "simulado"), mas quem cria é o próprio simulado.
 var TiposDeSessao = []string{"dia", "topico", "escolhida", "extras", "preparacao"}
 
 // Sessao é a revisão aberta a que a resposta pertence. O id (um UUID) vem do frontend, e a sessão
@@ -264,8 +265,16 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 	// só se veio da memória: com a teoria consultada ela fica neutra.
 	var mudanca *Mudanca
 	if primeiraDoDia && !teoria {
-		if mudanca, err = atualizarNivelDoTopico(tx, card, nota >= 3, hojeTxt); err != nil {
+		de, para, err := atualizarNivelDoTopico(tx, card.TopicoID, card.Nivel, nota >= 3, hojeTxt)
+		if err != nil {
 			return nil, err
+		}
+		if para != de {
+			mudanca = &Mudanca{TopicoID: card.TopicoID, Topico: card.Topico, Area: card.Area, Slot: card.Slot,
+				De: de, Para: para, TeoriaLiberada: TeoriaLiberada(para)}
+			if para < de {
+				mudanca.Motivo = MotivoDescida
+			}
 		}
 	}
 
@@ -281,34 +290,28 @@ func Avaliar(tx *sql.Tx, cardID int64, r Resposta) (*ResultadoAvaliacao, error) 
 		Sequencia: sequencia}, nil
 }
 
-// atualizarNivelDoTopico registra o acerto/erro na janela do tópico e devolve a mudança de nível (ou nil).
-func atualizarNivelDoTopico(tx *sql.Tx, card *Card, acertou bool, hojeTxt string) (*Mudanca, error) {
-	var nivelAntes int
+// atualizarNivelDoTopico registra o acerto/erro de uma pergunta de nível nivelPergunta na janela do
+// tópico e devolve o nível de antes e o de agora (iguais quando não mudou).
+func atualizarNivelDoTopico(tx *sql.Tx, topicoID int64, nivelPergunta int, acertou bool, hojeTxt string) (int, int, error) {
+	var antes int
 	var janelaJSON string
-	if err := tx.QueryRow("SELECT nivel, janela FROM topicos WHERE id = ?", card.TopicoID).Scan(&nivelAntes, &janelaJSON); err != nil {
-		return nil, err
+	if err := tx.QueryRow("SELECT nivel, janela FROM topicos WHERE id = ?", topicoID).Scan(&antes, &janelaJSON); err != nil {
+		return 0, 0, err
 	}
 	var janela []bool
 	_ = json.Unmarshal([]byte(janelaJSON), &janela) // janela inválida = começa vazia
-	janela, nivel := atualizarNivel(janela, nivelAntes, card.Nivel, acertou)
+	janela, nivel := atualizarNivel(janela, antes, nivelPergunta, acertou)
 	janelaNova, _ := json.Marshal(janela)
-	if _, err := tx.Exec("UPDATE topicos SET nivel = ?, janela = ? WHERE id = ?", nivel, string(janelaNova), card.TopicoID); err != nil {
-		return nil, err
+	if _, err := tx.Exec("UPDATE topicos SET nivel = ?, janela = ? WHERE id = ?", nivel, string(janelaNova), topicoID); err != nil {
+		return 0, 0, err
 	}
-	if nivel == nivelAntes {
-		return nil, nil
+	if nivel != antes {
+		_, err := tx.Exec("INSERT INTO mudancas_nivel (topico_id, de, para, dia) VALUES (?, ?, ?, ?)", topicoID, antes, nivel, hojeTxt)
+		if err != nil {
+			return 0, 0, err
+		}
 	}
-	_, err := tx.Exec("INSERT INTO mudancas_nivel (topico_id, de, para, dia) VALUES (?, ?, ?, ?)",
-		card.TopicoID, nivelAntes, nivel, hojeTxt)
-	if err != nil {
-		return nil, err
-	}
-	m := &Mudanca{TopicoID: card.TopicoID, Topico: card.Topico, Area: card.Area, Slot: card.Slot,
-		De: nivelAntes, Para: nivel, TeoriaLiberada: TeoriaLiberada(nivel)}
-	if nivel < nivelAntes {
-		m.Motivo = MotivoDescida
-	}
-	return m, nil
+	return antes, nivel, nil
 }
 
 // InicioDeAmanha é quando vencem os cards criados pelo chat.
