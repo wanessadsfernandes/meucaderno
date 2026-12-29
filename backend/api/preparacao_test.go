@@ -77,6 +77,13 @@ func TestPreparacaoAPI(t *testing.T) {
 	}
 	c.status("POST", fmt.Sprintf("/api/cards/%d/avaliar", rodada.Cards[0].ID),
 		map[string]any{"nota": 3, "sessao": map[string]string{"id": "rodada-1", "tipo": "preparacao"}}, 200)
+	// Pausada, a rodada continua de onde parou: nada de rodada nova.
+	resto := pedirOK[struct {
+		Cards []estudo.Card `json:"cards"`
+	}](c, "POST", "/api/preparacao/rodada", map[string]bool{"so_fracos": true})
+	if len(resto.Cards) != estudo.TamanhoRodada-1 || resto.Cards[0].ID != rodada.Cards[1].ID {
+		t.Fatalf("rodada pausada: %d cards", len(resto.Cards))
+	}
 
 	anexar := func(campos map[string]string) {
 		var corpo bytes.Buffer
@@ -137,8 +144,12 @@ func TestPreparacaoAPI(t *testing.T) {
 	c.status("DELETE", fmt.Sprintf("/api/preparacao/simulados/%d", outro.ID), nil, 200)
 
 	painel = pedirOK[respostaPainel](c, "GET", "/api/preparacao", nil).Preparacao
-	if painel.Rodadas != 1 || len(painel.Simulados) != 1 || painel.SimuladoAberto != nil {
-		t.Fatalf("painel no fim: rodadas %d, simulados %+v", painel.Rodadas, painel.Simulados)
+	aberta := painel.RodadaAberta
+	if painel.Rodadas != 0 || aberta == nil || aberta.Total != estudo.TamanhoRodada || aberta.Feitas != 1 || aberta.Faltam.Total != estudo.TamanhoRodada-1 {
+		t.Fatalf("painel no fim: rodadas %d, aberta %+v", painel.Rodadas, aberta)
+	}
+	if len(painel.Simulados) != 1 || painel.SimuladoAberto != nil {
+		t.Fatalf("painel no fim: simulados %+v", painel.Simulados)
 	}
 
 	c.status("POST", "/api/preparacao/encerrar", nil, 200)

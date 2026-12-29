@@ -9,7 +9,6 @@ import (
 	"database/sql"
 	"errors"
 	"math"
-	"slices"
 	"strings"
 	"time"
 )
@@ -57,14 +56,13 @@ type Preparacao struct {
 	DataEntrevista string `json:"data_entrevista"`
 	DescricaoVaga  string `json:"descricao_vaga"`
 	Faltam         int    `json:"faltam"` // dias até a entrevista: 0 é hoje, negativo já passou
-	criadaEm       string
 }
 
 // PreparacaoAtiva devolve nil quando não há preparação ativa.
 func PreparacaoAtiva(tx *sql.Tx) (*Preparacao, error) {
 	var p Preparacao
-	err := tx.QueryRow("SELECT id, vaga, data_entrevista, descricao_vaga, criada_em FROM preparacoes WHERE ativa = 1").
-		Scan(&p.ID, &p.Vaga, &p.DataEntrevista, &p.DescricaoVaga, &p.criadaEm)
+	err := tx.QueryRow("SELECT id, vaga, data_entrevista, descricao_vaga FROM preparacoes WHERE ativa = 1").
+		Scan(&p.ID, &p.Vaga, &p.DataEntrevista, &p.DescricaoVaga)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -246,103 +244,6 @@ func prontidao(assuntos []AssuntoPreparacao, antes bool) (int, bool) {
 	return int(math.Round(float64(soma) / float64(len(assuntos)))), algum
 }
 
-// Composicao diz de onde vêm os cards de uma rodada.
-type Composicao struct {
-	Vencidas int `json:"vencidas"`
-	Novas    int `json:"novas"`
-	Reforco  int `json:"reforco"`
-	Total    int `json:"total"`
-}
-
-// RodadaDaPreparacao monta até TamanhoRodada cards dos assuntos da preparação (só dos fracos,
-// com soFracos), alternando revisão e pergunta nova:
-//   - as novas vêm em rodízio entre os assuntos, os mais fracos (e os não treinados) primeiro,
-//     e ficam com pelo menos metade da rodada quando há revisões de sobra;
-//   - as vencidas até hoje, as mais atrasadas primeiro;
-//   - se ainda faltar, reforço: cards já vistos dos assuntos fracos que vencem logo.
-func RodadaDaPreparacao(tx *sql.Tx, preparacaoID int64, soFracos bool) ([]Card, Composicao, error) {
-	assuntos, err := AssuntosDaPreparacao(tx, preparacaoID)
-	if err != nil {
-		return nil, Composicao{}, err
-	}
-	var ids, fracos []int64
-	for _, a := range assuntos {
-		if a.fraco() {
-			fracos = append(fracos, a.ID)
-		}
-		if !soFracos || a.fraco() {
-			ids = append(ids, a.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return []Card{}, Composicao{}, nil
-	}
-	marcas, args := marcadores(ids)
-	fim := instante(fimDoDia(agora()))
-
-	vencidas, err := consultarCards(tx, selectCard+" WHERE c.novo = 0 AND c.due < ? AND c.topico_id IN ("+marcas+") ORDER BY c.due LIMIT ?",
-		append(append([]any{fim}, args...), TamanhoRodada)...)
-	if err != nil {
-		return nil, Composicao{}, err
-	}
-	candidatas, err := consultarCards(tx, selectCard+" WHERE c.novo = 1 AND t.status = 'ativo' AND c.topico_id IN ("+marcas+") ORDER BY c.id", args...)
-	if err != nil {
-		return nil, Composicao{}, err
-	}
-	novas := rodizio(candidatas, assuntos)
-	novas = novas[:min(len(novas), max(TamanhoRodada/2, TamanhoRodada-len(vencidas)))]
-	vencidas = vencidas[:min(len(vencidas), TamanhoRodada-len(novas))]
-
-	reforco := []Card{}
-	if falta := TamanhoRodada - len(novas) - len(vencidas); falta > 0 {
-		origem := ids
-		if !soFracos && len(fracos) > 0 {
-			origem = fracos
-		}
-		m, a := marcadores(origem)
-		reforco, err = consultarCards(tx, selectCard+" WHERE c.novo = 0 AND c.due >= ? AND c.topico_id IN ("+m+") ORDER BY c.due LIMIT ?",
-			append(append([]any{fim}, a...), falta)...)
-		if err != nil {
-			return nil, Composicao{}, err
-		}
-	}
-	comp := Composicao{Vencidas: len(vencidas), Novas: len(novas), Reforco: len(reforco)}
-	comp.Total = comp.Vencidas + comp.Novas + comp.Reforco
-	return intercalar(append(vencidas, reforco...), novas, 1), comp, nil
-}
-
-// rodizio ordena os cards novos pegando um de cada assunto por vez, do assunto mais fraco para
-// o mais forte (os ainda não treinados primeiro).
-func rodizio(cards []Card, assuntos []AssuntoPreparacao) []Card {
-	ordem := slices.Clone(assuntos)
-	slices.SortStableFunc(ordem, func(a, b AssuntoPreparacao) int {
-		if (a.Acerto == nil) != (b.Acerto == nil) {
-			if a.Acerto == nil {
-				return -1
-			}
-			return 1
-		}
-		if a.Acerto == nil {
-			return 0
-		}
-		return cmp.Compare(*a.Acerto, *b.Acerto)
-	})
-	porAssunto := map[int64][]Card{}
-	for _, c := range cards {
-		porAssunto[c.TopicoID] = append(porAssunto[c.TopicoID], c)
-	}
-	fila := make([]Card, 0, len(cards))
-	for len(fila) < len(cards) {
-		for _, a := range ordem {
-			if resto := porAssunto[a.ID]; len(resto) > 0 {
-				fila = append(fila, resto[0])
-				porAssunto[a.ID] = resto[1:]
-			}
-		}
-	}
-	return fila
-}
-
 // DiaAgenda: quantos cards da preparação vencem num dia.
 type DiaAgenda struct {
 	Dia   string `json:"dia"`
@@ -383,15 +284,17 @@ type PainelPreparacao struct {
 	Delta     *int                 `json:"delta"` // pontos de prontidão desde a semana passada; nil sem base
 	Perguntas int                  `json:"perguntas"`
 	Vistas    int                  `json:"vistas"`
-	Rodadas   int                  `json:"rodadas"`
+	Rodadas   int                  `json:"rodadas"` // terminadas
 	Assuntos  []AssuntoPreparacao  `json:"assuntos"`
 	Agenda    []DiaAgenda          `json:"agenda"`
-	Rodada    Composicao           `json:"rodada"`
+	Rodada    Composicao           `json:"rodada"` // a próxima, quando não há rodada aberta
 	Fracos    int                  `json:"fracos"`
 	Materiais []MaterialPreparacao `json:"materiais"`
 	Simulados []ResumoSimulado     `json:"simulados"`
 	// SimuladoAberto: um simulado começado e ainda não encerrado (nil se não há).
 	SimuladoAberto *Simulado `json:"simulado_aberto"`
+	// RodadaAberta: a rodada começada e ainda não terminada (nil se não há).
+	RodadaAberta *RodadaAberta `json:"rodada_aberta"`
 }
 
 // LerPainel devolve nil quando não há preparação ativa.
@@ -416,14 +319,19 @@ func LerPainel(tx *sql.Tx) (*PainelPreparacao, error) {
 		d := painel.Prontidao - antes
 		painel.Delta = &d
 	}
-	err = tx.QueryRow(`SELECT COUNT(*) FROM sessoes_estudo WHERE tipo = 'preparacao' AND iniciada_em >= ?`, p.criadaEm).Scan(&painel.Rodadas)
-	if err != nil {
+	if painel.RodadaAberta, _, err = rodadaAberta(tx, p.ID); err != nil {
+		return nil, err
+	}
+	// Só a última rodada pode estar aberta: as outras terminaram.
+	if err := tx.QueryRow("SELECT COUNT(*) FROM preparacao_rodadas WHERE preparacao_id = ?", p.ID).Scan(&painel.Rodadas); err != nil {
+		return nil, err
+	}
+	if painel.RodadaAberta != nil {
+		painel.Rodadas--
+	} else if _, painel.Rodada, err = montarRodada(tx, p.ID, false); err != nil {
 		return nil, err
 	}
 	if painel.Agenda, err = agendaAteEntrevista(tx, p.Faltam); err != nil {
-		return nil, err
-	}
-	if _, painel.Rodada, err = RodadaDaPreparacao(tx, p.ID, false); err != nil {
 		return nil, err
 	}
 	if painel.Materiais, err = MateriaisDaPreparacao(tx, p.ID); err != nil {

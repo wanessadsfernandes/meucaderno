@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Keyboard, MessagesSquare, Mic, Send, Sparkles, Square, Trash2, Volume2, VolumeX, Zap } from 'lucide-react'
+import { Keyboard, MessagesSquare, Mic, Play, Send, Sparkles, Square, Trash2, Volume2, VolumeX, Zap } from 'lucide-react'
 import { api } from '../api'
 import { nomeDoDia, plural } from '../util'
 import { calar, falar, temDitado, temLeitura, useDitado } from '../voz'
@@ -11,7 +11,7 @@ const ultimaFala = (sim) => sim.falas[sim.falas.length - 1]
 
 /** Simulado de entrevista: a IA é a entrevistadora (lê as perguntas em voz alta, se você quiser),
  *  você responde falando ou digitando, e no fim vem o feedback de cada resposta. */
-export default function Simulado({ aberto, feitos, onMudou, onRodada, onErro }) {
+export default function Simulado({ aberto, feitos, rodadaAberta, onMudou, onRodada, onErro }) {
   const [sim, setSim] = useState(aberto)
   const [total, setTotal] = useState(8)
   const [lerEmVoz, setLerEmVoz] = useState(() => temLeitura && localStorage.getItem(LER_EM_VOZ) !== 'nao')
@@ -65,7 +65,7 @@ export default function Simulado({ aberto, feitos, onMudou, onRodada, onErro }) 
   }
 
   if (sim?.encerrado) {
-    return <Feedback sim={sim} onVoltar={() => setSim(null)} onRodada={onRodada} />
+    return <Feedback sim={sim} rodadaAberta={rodadaAberta} onVoltar={() => setSim(null)} onRodada={onRodada} />
   }
   if (sim) {
     return (
@@ -282,7 +282,7 @@ function Responder({ sim, onResposta, onDescartar, onErro }) {
   )
 }
 
-function Feedback({ sim, onVoltar, onRodada }) {
+function Feedback({ sim, rodadaAberta, onVoltar, onRodada }) {
   const f = sim.feedback
   return (
     <>
@@ -308,7 +308,9 @@ function Feedback({ sim, onVoltar, onRodada }) {
       ))}
 
       <div className="acoes">
-        {f.cards > 0 && (
+        {rodadaAberta ? (
+          <button className="btn grande" onClick={onRodada}><Play className="ic" aria-hidden="true" />Continuar a rodada</button>
+        ) : f.cards > 0 && (
           <button className="btn grande" onClick={onRodada}><Zap className="ic" aria-hidden="true" />Começar uma rodada</button>
         )}
         <button className="btn sec grande" onClick={onVoltar}><MessagesSquare className="ic" aria-hidden="true" />Outro simulado</button>

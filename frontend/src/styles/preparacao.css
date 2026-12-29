@@ -31,6 +31,9 @@
 .prep-rodada-txt { flex: 1; min-width: 200px; line-height: 1.4; }
 .prep-rodada-txt strong { display: block; font-family: var(--titulo); font-size: 22px; color: var(--ouro-claro); }
 .prep-rodada-txt span { font-size: 14.5px; color: #DCD0F0; }
+.prep-rodada-txt strong small { margin-left: 8px; font-family: var(--texto); font-size: 14px; font-weight: 700; color: var(--ouro); }
+.prep-rodada-progresso { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; color: #DCD0F0; white-space: nowrap; }
+.prep-rodada-progresso .trilho { flex: 0 1 240px; height: 8px; background: rgba(255,255,255,.12); box-shadow: none; }
 .prep-rodada-acoes { display: flex; gap: 8px; flex-wrap: wrap; }
 .prep-rodada .btn { background: var(--ouro); color: var(--tinta); }
 .prep-rodada .btn:hover { background: var(--ouro-claro); }

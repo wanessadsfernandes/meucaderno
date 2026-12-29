@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, RotateCcw, Zap } from 'lucide-react'
+import { ArrowDown, ArrowUp, Play, RotateCcw, Zap } from 'lucide-react'
 import { api } from '../api'
 import { corDaArea, plural } from '../util'
 import { Ilus, Nivel, Pontos } from './Pecas'
@@ -23,11 +23,24 @@ function textoRodada({ vencidas, novas, reforco }) {
   return partes.length > 1 ? `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}` : partes[0]
 }
 
+// O que o cartão da rodada diz: o que falta da rodada aberta, a próxima ou por que não há rodada.
+function descricaoDaRodada({ rodada_aberta: aberta, rodada, assuntos }, preparando) {
+  if (aberta) {
+    const n = aberta.faltam.total
+    return `${n === 1 ? 'Falta 1' : `Faltam ${n}`} das ${aberta.total} perguntas: ${textoRodada(aberta.faltam)}. Termine esta rodada para montar a próxima.`
+  }
+  if (rodada.total) return `${rodada.total} perguntas misturando os assuntos: ${textoRodada(rodada)}.`
+  if (preparando) return 'A IA está escrevendo as perguntas. A rodada fica pronta em alguns segundos.'
+  if (assuntos.some((a) => a.perguntas === 0)) return 'A IA não conseguiu escrever as perguntas. Clique em "tentar de novo" num assunto abaixo.'
+  return 'Nada para treinar agora.'
+}
+
 /** Visão geral da preparação: prontidão, a próxima rodada, os assuntos por faixa e a agenda até a data. */
 export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodada, onTreinar, onMudou, onErro }) {
   const [incluindo, setIncluindo] = useState(false)
   const maxAgenda = Math.max(1, ...painel.agenda.map((d) => d.cards))
   const preparando = painel.assuntos.some((a) => a.preparando)
+  const aberta = painel.rodada_aberta // começada e não terminada: só ela pode continuar
 
   async function incluir(assunto) {
     setIncluindo(true)
@@ -78,20 +91,22 @@ export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodad
       <section className="prep-rodada">
         <Ilus nome="estante" className="prep-rodada-ilus" />
         <div className="prep-rodada-txt">
-          <strong>Rodada {painel.rodadas + 1}</strong>
-          <span>
-            {painel.rodada.total
-              ? `${painel.rodada.total} perguntas misturando os assuntos: ${textoRodada(painel.rodada)}.`
-              : preparando ? 'A IA está escrevendo as perguntas. A rodada fica pronta em alguns segundos.'
-                : painel.assuntos.some((a) => a.perguntas === 0) ? 'A IA não conseguiu escrever as perguntas. Clique em "tentar de novo" num assunto abaixo.'
-                  : 'Nada para treinar agora.'}
-          </span>
+          <strong>Rodada {painel.rodadas + 1}{aberta && <small>· em andamento</small>}</strong>
+          <span>{descricaoDaRodada(painel, preparando)}</span>
+          {aberta && (
+            <div className="prep-rodada-progresso">
+              <div className="trilho" aria-hidden="true"><b style={{ width: `${(aberta.feitas / aberta.total) * 100}%` }} /></div>
+              {aberta.feitas} de {aberta.total}
+            </div>
+          )}
         </div>
         <div className="prep-rodada-acoes">
-          <button className="btn" onClick={() => onRodada(false)} disabled={abrindoRodada || !painel.rodada.total}>
-            {abrindoRodada ? <><Pontos />Montando…</> : <><Zap className="ic" aria-hidden="true" />Começar a rodada</>}
+          <button className="btn" onClick={() => onRodada(false)} disabled={abrindoRodada || !(aberta || painel.rodada.total)}>
+            {abrindoRodada ? <><Pontos />{aberta ? 'Abrindo…' : 'Montando…'}</>
+              : aberta ? <><Play className="ic" aria-hidden="true" />Continuar a rodada</>
+                : <><Zap className="ic" aria-hidden="true" />Começar a rodada</>}
           </button>
-          {painel.fracos > 0 && (
+          {!aberta && painel.fracos > 0 && (
             <button className="btn sec" onClick={() => onRodada(true)} disabled={abrindoRodada}>Só os fracos ({painel.fracos})</button>
           )}
         </div>

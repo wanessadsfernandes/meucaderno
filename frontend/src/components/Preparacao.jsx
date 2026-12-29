@@ -93,7 +93,7 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
       {vista === 'materiais' && <PreparacaoMateriais painel={painel} onMudou={mudou} onErro={onErro} />}
       {vista === 'simulado' && (
         <Simulado aberto={painel.simulado_aberto} feitos={painel.simulados} onMudou={carregar}
-          onRodada={() => comecarRodada()} onErro={onErro} />
+          rodadaAberta={Boolean(painel.rodada_aberta)} onRodada={() => comecarRodada()} onErro={onErro} />
       )}
     </>
   )

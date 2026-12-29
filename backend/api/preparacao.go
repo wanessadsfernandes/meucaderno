@@ -284,7 +284,8 @@ func erroDaPreparacao(err error) error {
 	return err
 }
 
-// rodada monta a próxima rodada e, se as perguntas novas estão acabando, pede mais em segundo plano.
+// rodada devolve o que falta da rodada aberta ou monta a próxima e, se as perguntas novas estão
+// acabando, pede mais em segundo plano.
 func (s *Servidor) rodada(w http.ResponseWriter, r *http.Request) error {
 	p, err := lerCorpo[struct {
 		SoFracos bool `json:"so_fracos"`
@@ -300,7 +301,7 @@ func (s *Servidor) rodada(w http.ResponseWriter, r *http.Request) error {
 		if err != nil {
 			return err
 		}
-		if cards, comp, err = estudo.RodadaDaPreparacao(tx, prep.ID, p.SoFracos); err != nil {
+		if cards, comp, err = estudo.ProximaRodada(tx, prep.ID, p.SoFracos); err != nil {
 			return err
 		}
 		assuntos, err := estudo.AssuntosDaPreparacao(tx, prep.ID)
