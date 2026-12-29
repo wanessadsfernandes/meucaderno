@@ -144,6 +144,14 @@ CREATE TABLE IF NOT EXISTS preparacao_topicos (
     PRIMARY KEY (preparacao_id, topico_id)
 );
 
+-- Rodada da preparação: os ids dos cards (JSON, na ordem) ficam fixos até cada um ser respondido.
+CREATE TABLE IF NOT EXISTS preparacao_rodadas (
+    id            INTEGER PRIMARY KEY,
+    preparacao_id INTEGER NOT NULL REFERENCES preparacoes(id) ON DELETE CASCADE,
+    cards         TEXT NOT NULL,
+    criada_em     TEXT NOT NULL
+);
+
 -- Só o registro do material: o arquivo não fica guardado.
 CREATE TABLE IF NOT EXISTS preparacao_materiais (
     id            INTEGER PRIMARY KEY,

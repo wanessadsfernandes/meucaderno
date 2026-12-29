@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -228,7 +229,7 @@ func TestPreparacao(t *testing.T) {
 			t.Errorf("agenda %v e rodada %+v", painel.Agenda, painel.Rodada)
 		}
 
-		rodada, comp, err := RodadaDaPreparacao(tx, painel.ID, false)
+		rodada, comp, err := montarRodada(tx, painel.ID, false)
 		if err != nil {
 			return err
 		}
@@ -251,8 +252,8 @@ func TestPreparacao(t *testing.T) {
 		if painel, err = LerPainel(tx); err != nil {
 			return err
 		}
-		if painel.Rodadas != 1 || painel.Vistas != 1 || painel.Prontidao != 50 {
-			t.Errorf("depois de uma resposta: rodadas %d, vistas %d, prontidão %d", painel.Rodadas, painel.Vistas, painel.Prontidao)
+		if painel.Vistas != 1 || painel.Prontidao != 50 {
+			t.Errorf("depois de uma resposta: vistas %d, prontidão %d", painel.Vistas, painel.Prontidao)
 		}
 
 		// Encerrada, os cards novos voltam para a revisão do dia (dentro do limite).
@@ -270,6 +271,104 @@ func TestPreparacao(t *testing.T) {
 			t.Errorf("painel sem preparação ativa: %+v", painel)
 		}
 		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestRodadaInteira(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "rodada.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	relogio := time.Date(2026, 12, 21, 12, 0, 0, 0, time.Local)
+	defer FixarRelogio(func() time.Time { return relogio })()
+
+	err = b.Transacao(func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0);
+			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo'), (2, 1, 'Agentes', 'ativo')`)
+		if err != nil {
+			return err
+		}
+		for topico := int64(1); topico <= 2; topico++ {
+			cards := make([]CardNovo, 4)
+			for i := range cards {
+				cards[i] = CardNovo{Tipo: "flash", Pergunta: "p", Resposta: "r", Nivel: 1}
+			}
+			if _, err := InserirPerguntas(tx, topico, cards); err != nil {
+				return err
+			}
+		}
+		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 10)), "")
+		if err != nil {
+			return err
+		}
+		if err := IncluirNaPreparacao(tx, prep, []int64{1, 2}); err != nil {
+			return err
+		}
+		responder := func(cards []Card) error {
+			for _, c := range cards {
+				if _, err := Avaliar(tx, c.ID, Resposta{Nota: 3}); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+
+		primeira, _, err := ProximaRodada(tx, prep, false)
+		if err != nil {
+			return err
+		}
+		if err := responder(primeira[:3]); err != nil {
+			return err
+		}
+		if err := ExcluirCards(tx, []int64{primeira[3].ID}); err != nil {
+			return err
+		}
+		// Pausada no meio: pedir de novo (até só os fracos) devolve o resto da mesma rodada, na ordem,
+		// sem o card excluído.
+		resto, comp, err := ProximaRodada(tx, prep, true)
+		if err != nil {
+			return err
+		}
+		if !slices.Equal(idsDos(resto), idsDos(primeira[4:])) || comp != (Composicao{Novas: 4, Total: 4}) {
+			t.Errorf("resto da rodada: %v (%+v), queria %v", idsDos(resto), comp, idsDos(primeira[4:]))
+		}
+		painel, err := LerPainel(tx)
+		if err != nil {
+			return err
+		}
+		if painel.Rodadas != 0 || painel.RodadaAberta == nil || *painel.RodadaAberta != (RodadaAberta{Total: 8, Feitas: 4, Faltam: comp}) {
+			t.Errorf("painel com a rodada aberta: rodadas %d, aberta %+v", painel.Rodadas, painel.RodadaAberta)
+		}
+
+		// Respondido o resto, a rodada termina e a próxima é outra.
+		if err := responder(resto); err != nil {
+			return err
+		}
+		if painel, err = LerPainel(tx); err != nil {
+			return err
+		}
+		if painel.Rodadas != 1 || painel.RodadaAberta != nil || painel.Rodada.Total == 0 {
+			t.Errorf("depois de terminar: rodadas %d, aberta %+v, próxima %+v", painel.Rodadas, painel.RodadaAberta, painel.Rodada)
+		}
+		relogio = relogio.Add(time.Minute)
+		segunda, comp, err := ProximaRodada(tx, prep, false)
+		if err != nil {
+			return err
+		}
+		if len(segunda) == 0 || comp.Novas != 0 {
+			t.Errorf("segunda rodada: %d cards (%+v)", len(segunda), comp)
+		}
+		if painel, err = LerPainel(tx); err != nil {
+			return err
+		}
+		if painel.Rodadas != 1 || painel.RodadaAberta == nil || painel.RodadaAberta.Faltam.Total != len(segunda) {
+			t.Errorf("com a segunda aberta: rodadas %d, aberta %+v", painel.Rodadas, painel.RodadaAberta)
+		}
+		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
