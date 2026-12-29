@@ -1,8 +1,9 @@
 package estudo
 
-// Simulado de entrevista: a entrevistadora (a IA) faz Total perguntas principais e pode aprofundar
-// cada uma uma vez. No fim, cada resposta ganha um feedback, conta como uma resposta do assunto
-// (acerto, prontidão e nível) e vira cards: as fortes para aprofundar e fixar, as outras para as lacunas.
+// Simulado de entrevista: a entrevistadora (a IA) faz Total perguntas principais, seguindo o roteiro
+// de TipoDaPergunta, e pode aprofundar cada uma uma vez. No fim vem uma avaliação geral, e cada
+// resposta ganha um feedback, conta como uma resposta do assunto (acerto, prontidão e nível) e vira
+// cards: as fortes para aprofundar e fixar, as outras para as lacunas.
 
 import (
 	"database/sql"
@@ -28,6 +29,25 @@ type Fala struct {
 	Fim            bool   `json:"fim,omitempty"`    // a entrevistadora encerrou: não há mais perguntas
 }
 
+// Tipos de pergunta do roteiro do simulado.
+const (
+	PerguntaApresentacao   = "apresentacao"
+	PerguntaComportamental = "comportamental"
+	PerguntaTecnica        = "tecnica"
+)
+
+// TipoDaPergunta é o roteiro: a 1ª pergunta é a apresentação; depois, uma comportamental a cada
+// três (a 3ª, a 6ª...); as outras são técnicas.
+func TipoDaPergunta(n int) string {
+	switch {
+	case n == 1:
+		return PerguntaApresentacao
+	case n%3 == 0:
+		return PerguntaComportamental
+	}
+	return PerguntaTecnica
+}
+
 // RetornoResposta é o feedback de uma pergunta principal.
 type RetornoResposta struct {
 	Pergunta  int    `json:"pergunta"`
@@ -46,7 +66,14 @@ type RetornoResposta struct {
 // Classe desconhecida fica com 0: conta como para estudar e fica fora da avaliação.
 var notaDaClasse = map[string]int{"forte": 4, "medio": 3, "fraco": 1}
 
+// AvaliacaoGeral é a entrevista como um todo: o que funcionou e o que melhorar.
+type AvaliacaoGeral struct {
+	Fortes   []string `json:"fortes"`
+	Melhorar []string `json:"melhorar"`
+}
+
 type FeedbackSimulado struct {
+	Geral       AvaliacaoGeral    `json:"geral"`
 	Itens       []RetornoResposta `json:"itens"`
 	Boas        int               `json:"boas"` // respostas fortes ou boas
 	ParaEstudar int               `json:"para_estudar"`
@@ -124,6 +151,33 @@ func lerSimulado(l linha) (*Simulado, error) {
 }
 
 // ObterSimulado devolve ErrNaoEncontrado se o simulado não existe ou não é da preparação ativa.
+// MaxPerguntasJaFeitas limita quantas perguntas dos outros simulados vão para a entrevistadora.
+const MaxPerguntasJaFeitas = 60
+
+// PerguntasJaFeitas lista as perguntas principais dos outros simulados da preparação, das mais
+// recentes para as mais antigas, para a entrevistadora não repetir. A apresentação fica de fora:
+// ela abre toda entrevista.
+func PerguntasJaFeitas(tx *sql.Tx, preparacaoID, exceto int64) ([]string, error) {
+	linhas, err := tx.Query(selectSimulado+" WHERE preparacao_id = ? AND id <> ? ORDER BY id DESC", preparacaoID, exceto)
+	if err != nil {
+		return nil, err
+	}
+	defer linhas.Close()
+	perguntas := []string{}
+	for linhas.Next() {
+		s, err := lerSimulado(linhas)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range s.Falas {
+			if f.Papel == "entrevistadora" && !f.Aprofundamento && !f.Fim && f.Pergunta > 1 {
+				perguntas = append(perguntas, f.Texto)
+			}
+		}
+	}
+	return perguntas[:min(len(perguntas), MaxPerguntasJaFeitas)], linhas.Err()
+}
+
 func ObterSimulado(tx *sql.Tx, id int64) (*Simulado, error) {
 	s, err := lerSimulado(tx.QueryRow(selectSimulado+
 		" WHERE id = ? AND preparacao_id IN (SELECT id FROM preparacoes WHERE ativa = 1)", id))
@@ -209,8 +263,8 @@ func avaliarRespostas(tx *sql.Tx, s *Simulado, itens []RetornoResposta) error {
 }
 
 // EncerrarSimulado grava o feedback, já com as contas do resumo, e a avaliação das respostas.
-func EncerrarSimulado(tx *sql.Tx, s *Simulado, itens []RetornoResposta) (*FeedbackSimulado, error) {
-	f := &FeedbackSimulado{Itens: itens}
+func EncerrarSimulado(tx *sql.Tx, s *Simulado, geral AvaliacaoGeral, itens []RetornoResposta) (*FeedbackSimulado, error) {
+	f := &FeedbackSimulado{Geral: geral, Itens: itens}
 	for _, it := range itens {
 		if notaDaClasse[it.Classe] >= 3 {
 			f.Boas++

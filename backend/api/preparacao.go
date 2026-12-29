@@ -71,11 +71,14 @@ func lerVaga(vaga, descricao string) error {
 }
 
 // validarDados confere o que se escreve ao criar ou editar a preparação.
-func validarDados(vaga, data, descricao string) error {
-	if err := lerVaga(vaga, descricao); err != nil {
+func validarDados(d estudo.DadosVaga) error {
+	if err := lerVaga(d.Vaga, d.DescricaoVaga); err != nil {
 		return err
 	}
-	if !estudo.DataEntrevistaValida(data) {
+	if err := tamanho("empresa", strings.TrimSpace(d.Empresa), 0, 80); err != nil {
+		return err
+	}
+	if !estudo.DataEntrevistaValida(d.DataEntrevista) {
 		return invalido("Escolha a data da entrevista, de hoje até um ano para frente.")
 	}
 	return nil
@@ -173,15 +176,13 @@ func validarAssuntos(assuntos []assuntoPedido) error {
 
 func (s *Servidor) criarPreparacao(w http.ResponseWriter, r *http.Request) error {
 	p, err := lerCorpo[struct {
-		Vaga      string          `json:"vaga"`
-		Data      string          `json:"data_entrevista"`
-		Descricao string          `json:"descricao_vaga"`
-		Assuntos  []assuntoPedido `json:"assuntos"`
+		estudo.DadosVaga
+		Assuntos []assuntoPedido `json:"assuntos"`
 	}](w, r)
 	if err != nil {
 		return err
 	}
-	if err := validarDados(p.Vaga, p.Data, p.Descricao); err != nil {
+	if err := validarDados(p.DadosVaga); err != nil {
 		return err
 	}
 	if err := validarAssuntos(p.Assuntos); err != nil {
@@ -189,7 +190,7 @@ func (s *Servidor) criarPreparacao(w http.ResponseWriter, r *http.Request) error
 	}
 	var ids []int64
 	err = s.banco.Transacao(func(tx *sql.Tx) error {
-		id, err := estudo.CriarPreparacao(tx, p.Vaga, p.Data, p.Descricao)
+		id, err := estudo.CriarPreparacao(tx, p.DadosVaga)
 		if err != nil {
 			return err
 		}
@@ -205,21 +206,17 @@ func (s *Servidor) criarPreparacao(w http.ResponseWriter, r *http.Request) error
 	return ok(w, okTrue)
 }
 
-// editarPreparacao troca vaga, data e descrição da preparação ativa.
+// editarPreparacao troca os dados da vaga da preparação ativa.
 func (s *Servidor) editarPreparacao(w http.ResponseWriter, r *http.Request) error {
-	p, err := lerCorpo[struct {
-		Vaga      string `json:"vaga"`
-		Data      string `json:"data_entrevista"`
-		Descricao string `json:"descricao_vaga"`
-	}](w, r)
+	p, err := lerCorpo[estudo.DadosVaga](w, r)
 	if err != nil {
 		return err
 	}
-	if err := validarDados(p.Vaga, p.Data, p.Descricao); err != nil {
+	if err := validarDados(p); err != nil {
 		return err
 	}
 	err = s.banco.Transacao(func(tx *sql.Tx) error {
-		return estudo.EditarPreparacao(tx, p.Vaga, p.Data, p.Descricao)
+		return estudo.EditarPreparacao(tx, p)
 	})
 	if err != nil {
 		return erroDaPreparacao(err)

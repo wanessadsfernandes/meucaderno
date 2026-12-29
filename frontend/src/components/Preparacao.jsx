@@ -74,11 +74,12 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
       <div className="painel-topo">
         <div>
           <p className="prep-prazo">
-            <CalendarDays className="ic" aria-hidden="true" />Entrevista em {diaPorExtenso(painel.data_entrevista)} · {prazo(painel.faltam)}
+            <CalendarDays className="ic" aria-hidden="true" />
+            Entrevista{painel.empresa && ` na ${painel.empresa}`} em {diaPorExtenso(painel.data_entrevista)} · {prazo(painel.faltam)}
           </p>
           <h1 className="prep-titulo">
             {painel.vaga}
-            <button className="btn-mini escuro" onClick={() => setEditando(true)} title="Editar vaga, data e descrição">
+            <button className="btn-mini escuro" onClick={() => setEditando(true)} title="Editar vaga, empresa, data e descrição">
               <Pencil className="ic" aria-hidden="true" />Editar
             </button>
           </h1>
@@ -92,7 +93,7 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
       )}
       {vista === 'materiais' && <PreparacaoMateriais painel={painel} onMudou={mudou} onErro={onErro} />}
       {vista === 'simulado' && (
-        <Simulado aberto={painel.simulado_aberto} feitos={painel.simulados} onMudou={carregar}
+        <Simulado aberto={painel.simulado_aberto} feitos={painel.simulados} empresa={painel.empresa} onMudou={carregar}
           rodadaAberta={Boolean(painel.rodada_aberta)} onRodada={() => comecarRodada()} onErro={onErro} />
       )}
     </>

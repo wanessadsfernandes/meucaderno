@@ -26,7 +26,7 @@ type IA interface {
 	PerguntasEntrevista(ctx context.Context, topico, area string, nivel int, vaga, descricao string, existentes []string, quantidade int) ([]estudo.CardNovo, error)
 	PerguntasDoMaterial(ctx context.Context, p ia.PedidoMaterialEntrevista, assuntos []estudo.TopicoResumido) ([]ia.PerguntaMaterial, error)
 	FalaEntrevistadora(ctx context.Context, p ia.PedidoSimulado, podeAprofundar, ultima bool) (*ia.FalaIA, error)
-	FeedbackSimulado(ctx context.Context, p ia.PedidoSimulado) ([]ia.ItemFeedback, error)
+	FeedbackSimulado(ctx context.Context, p ia.PedidoSimulado) (*ia.RetornoSimulado, error)
 }
 
 // Garante, na compilação, que *ia.Cliente satisfaz IA.

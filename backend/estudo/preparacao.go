@@ -50,19 +50,25 @@ func DataEntrevistaValida(data string) bool {
 	return !d.IsZero() && !d.Before(hoje()) && d.Before(hoje().AddDate(1, 0, 0))
 }
 
-type Preparacao struct {
-	ID             int64  `json:"id"`
+// DadosVaga é o que a pessoa escreve ao criar ou editar a preparação.
+type DadosVaga struct {
 	Vaga           string `json:"vaga"`
+	Empresa        string `json:"empresa"` // opcional: a entrevistadora do simulado se apresenta por ela
 	DataEntrevista string `json:"data_entrevista"`
 	DescricaoVaga  string `json:"descricao_vaga"`
-	Faltam         int    `json:"faltam"` // dias até a entrevista: 0 é hoje, negativo já passou
+}
+
+type Preparacao struct {
+	ID int64 `json:"id"`
+	DadosVaga
+	Faltam int `json:"faltam"` // dias até a entrevista: 0 é hoje, negativo já passou
 }
 
 // PreparacaoAtiva devolve nil quando não há preparação ativa.
 func PreparacaoAtiva(tx *sql.Tx) (*Preparacao, error) {
 	var p Preparacao
-	err := tx.QueryRow("SELECT id, vaga, data_entrevista, descricao_vaga FROM preparacoes WHERE ativa = 1").
-		Scan(&p.ID, &p.Vaga, &p.DataEntrevista, &p.DescricaoVaga)
+	err := tx.QueryRow("SELECT id, vaga, empresa, data_entrevista, descricao_vaga FROM preparacoes WHERE ativa = 1").
+		Scan(&p.ID, &p.Vaga, &p.Empresa, &p.DataEntrevista, &p.DescricaoVaga)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -74,31 +80,56 @@ func PreparacaoAtiva(tx *sql.Tx) (*Preparacao, error) {
 }
 
 // CriarPreparacao devolve ErrJaExiste se já há uma ativa.
-func CriarPreparacao(tx *sql.Tx, vaga, dataEntrevista, descricao string) (int64, error) {
+func CriarPreparacao(tx *sql.Tx, d DadosVaga) (int64, error) {
 	if atual, err := PreparacaoAtiva(tx); err != nil || atual != nil {
 		return 0, cmp.Or(err, ErrJaExiste)
 	}
-	res, err := tx.Exec("INSERT INTO preparacoes (vaga, data_entrevista, descricao_vaga, criada_em) VALUES (?, ?, ?, ?)",
-		strings.TrimSpace(vaga), dataEntrevista, strings.TrimSpace(descricao), instante(agora()))
+	d = d.limpos()
+	res, err := tx.Exec("INSERT INTO preparacoes (vaga, empresa, data_entrevista, descricao_vaga, criada_em) VALUES (?, ?, ?, ?, ?)",
+		d.Vaga, d.Empresa, d.DataEntrevista, d.DescricaoVaga, instante(agora()))
 	if err != nil {
 		return 0, err
 	}
 	return res.LastInsertId()
 }
 
-// EditarPreparacao troca vaga, data e descrição da preparação ativa (ErrNaoEncontrado se não há).
+// EditarPreparacao troca os dados da vaga da preparação ativa (ErrNaoEncontrado se não há).
 // As revisões que cairiam depois da data nova são antecipadas.
-func EditarPreparacao(tx *sql.Tx, vaga, dataEntrevista, descricao string) error {
+func EditarPreparacao(tx *sql.Tx, d DadosVaga) error {
 	atual, err := PreparacaoAtiva(tx)
 	if err != nil || atual == nil {
 		return cmp.Or(err, ErrNaoEncontrado)
 	}
-	_, err = tx.Exec("UPDATE preparacoes SET vaga = ?, data_entrevista = ?, descricao_vaga = ? WHERE id = ?",
-		strings.TrimSpace(vaga), dataEntrevista, strings.TrimSpace(descricao), atual.ID)
+	d = d.limpos()
+	_, err = tx.Exec("UPDATE preparacoes SET vaga = ?, empresa = ?, data_entrevista = ?, descricao_vaga = ? WHERE id = ?",
+		d.Vaga, d.Empresa, d.DataEntrevista, d.DescricaoVaga, atual.ID)
 	if err != nil {
 		return err
 	}
-	return anteciparRevisoes(tx, atual.ID, dataEntrevista)
+	return anteciparRevisoes(tx, atual.ID, d.DataEntrevista)
+}
+
+func (d DadosVaga) limpos() DadosVaga {
+	d.Vaga, d.Empresa, d.DescricaoVaga = strings.TrimSpace(d.Vaga), strings.TrimSpace(d.Empresa), strings.TrimSpace(d.DescricaoVaga)
+	return d
+}
+
+// NomeComportamental é o assunto em que entram as respostas de apresentação e as comportamentais
+// do simulado; não é assunto técnico, então a entrevistadora não o usa para escolher perguntas.
+const NomeComportamental = "Perguntas comportamentais"
+
+// AssuntoComportamental devolve o assunto das perguntas comportamentais (na área Carreira),
+// criando e incluindo na preparação se preciso.
+func AssuntoComportamental(tx *sql.Tx, preparacaoID int64) (int64, error) {
+	area, err := AreaPorNome(tx, "Carreira", "livro")
+	if err != nil {
+		return 0, err
+	}
+	id, err := TopicoPorNome(tx, area, NomeComportamental, "Apresentação, situações vividas e motivação para a vaga.", "ativo")
+	if err != nil {
+		return 0, err
+	}
+	return id, IncluirNaPreparacao(tx, preparacaoID, []int64{id})
 }
 
 // IncluirNaPreparacao junta tópicos à preparação (os que já estão nela ficam como estão) e traz

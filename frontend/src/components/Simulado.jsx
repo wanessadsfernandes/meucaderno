@@ -11,7 +11,7 @@ const ultimaFala = (sim) => sim.falas[sim.falas.length - 1]
 
 /** Simulado de entrevista: a IA é a entrevistadora (lê as perguntas em voz alta, se você quiser),
  *  você responde falando ou digitando, e no fim vem o feedback de cada resposta. */
-export default function Simulado({ aberto, feitos, rodadaAberta, onMudou, onRodada, onErro }) {
+export default function Simulado({ aberto, feitos, empresa, rodadaAberta, onMudou, onRodada, onErro }) {
   const [sim, setSim] = useState(aberto)
   const [total, setTotal] = useState(8)
   const [lerEmVoz, setLerEmVoz] = useState(() => temLeitura && localStorage.getItem(LER_EM_VOZ) !== 'nao')
@@ -89,8 +89,9 @@ export default function Simulado({ aberto, feitos, rodadaAberta, onMudou, onRoda
         <div>
           <h2>Simulado de entrevista</h2>
           <p className="sub">
-            A entrevistadora faz perguntas sobre os assuntos da preparação e aprofunda conforme você responde.
-            Responda falando ou digitando; a nota vem só no fim, com o que faltou em cada resposta.
+            Uma entrevista como a de verdade{empresa && ` na ${empresa}`}: a entrevistadora começa pedindo que você se apresente
+            e alterna perguntas técnicas e comportamentais, no nível da vaga, uma por vez.
+            Responda falando ou digitando; a avaliação vem no fim, com o que melhorar.
           </p>
           <div className="sim-opcoes">
             <span className="mat-rotulo">Perguntas</span>
@@ -282,6 +283,22 @@ function Responder({ sim, onResposta, onDescartar, onErro }) {
   )
 }
 
+/** O que funcionou e o que melhorar na entrevista como um todo (simulados antigos não têm). */
+function AvaliacaoGeral({ geral }) {
+  const fortes = geral?.fortes ?? []
+  const melhorar = geral?.melhorar ?? []
+  if (!fortes.length && !melhorar.length) return null
+  return (
+    <section className="bloco">
+      <div className="bloco-cab"><div><h2>Avaliação geral</h2><p className="sub">A entrevista como um todo, do jeito que a entrevistadora contaria para a equipe.</p></div></div>
+      <div className="sim-geral">
+        {fortes.length > 0 && <div className="bom"><h3>O que funcionou</h3><ul>{fortes.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+        {melhorar.length > 0 && <div className="melhorar"><h3>Para melhorar</h3><ul>{melhorar.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+      </div>
+    </section>
+  )
+}
+
 function Feedback({ sim, rodadaAberta, onVoltar, onRodada }) {
   const f = sim.feedback
   return (
@@ -294,6 +311,8 @@ function Feedback({ sim, rodadaAberta, onVoltar, onRodada }) {
           <div className="kpi"><strong>{f.minutos} min</strong><span>de simulado</span></div>
         </div>
       </section>
+
+      <AvaliacaoGeral geral={f.geral} />
 
       {f.itens.map((r) => (
         <article key={r.pergunta} className={`prep-retorno ${r.classe}`}>

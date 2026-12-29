@@ -11,7 +11,8 @@
 
 /* (a) nova */
 .prep-form { padding: 28px 32px 24px; }
-.prep-grade { grid-template-columns: 2fr 1fr; margin-bottom: 22px; }
+.prep-grade { grid-template-columns: 1fr 1fr; margin-bottom: 22px; }
+.prep-grade label:first-child { grid-column: 1 / -1; } /* a vaga na linha toda; empresa e data embaixo */
 .prep-vaga { min-height: 120px; }
 .opcional { font-weight: 400; color: var(--apagado); font-size: 13px; font-family: var(--texto); }
 .prep-sugestao { grid-template-columns: minmax(0, 1fr); }
@@ -125,6 +126,12 @@
 .prep-retorno .explicacao { margin-top: 10px; }
 .prep-retorno-cards { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 14px; color: var(--ameixa2); }
 .prep-retorno-cards .ic { width: 15px; height: 15px; }
+.sim-geral { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px 24px; }
+.sim-geral h3 { margin: 0 0 6px; font-family: var(--titulo); font-size: 17px; }
+.sim-geral .bom h3 { color: var(--n-bom); }
+.sim-geral .melhorar h3 { color: #8A4B10; }
+.sim-geral ul { margin: 0; padding-left: 20px; line-height: 1.55; }
+.sim-geral li + li { margin-top: 4px; }
 .prep-mais { margin: 4px 0 0; text-align: center; }
 
 /* resposta por voz */

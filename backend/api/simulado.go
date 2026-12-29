@@ -1,7 +1,8 @@
 package api
 
 // Simulado de entrevista: a IA faz o papel da entrevistadora, uma fala por pedido, e no fim
-// avalia cada resposta. As lacunas viram perguntas no assunto certo da preparação.
+// avalia a entrevista e cada resposta. As respostas viram perguntas no assunto certo da preparação;
+// as de apresentação e as comportamentais, no assunto comportamental.
 
 import (
 	"database/sql"
@@ -16,15 +17,22 @@ import (
 
 const maxRespostaSimulado = 8000
 
-// pedidoSimulado junta a vaga e os assuntos da preparação ativa às falas do simulado.
-func pedidoSimulado(tx *sql.Tx, falas []estudo.Fala, total int) (ia.PedidoSimulado, int64, error) {
+// pedidoSimulado junta a vaga, os assuntos técnicos da preparação ativa e as perguntas dos outros
+// simulados dela às falas do simulado simuladoID (0: um que ainda vai ser criado). O assunto
+// comportamental fica de fora: as perguntas dele vêm do roteiro (estudo.TipoDaPergunta).
+func pedidoSimulado(tx *sql.Tx, simuladoID int64, falas []estudo.Fala, total int) (ia.PedidoSimulado, int64, error) {
 	prep, err := ativa(tx)
 	if err != nil {
 		return ia.PedidoSimulado{}, 0, err
 	}
 	assuntos, err := resumoDosAssuntos(tx, prep.ID)
-	return ia.PedidoSimulado{Vaga: prep.Vaga, DescricaoVaga: prep.DescricaoVaga, Assuntos: assuntos, Falas: falas, Total: total},
-		prep.ID, err
+	if err != nil {
+		return ia.PedidoSimulado{}, 0, err
+	}
+	assuntos = slices.DeleteFunc(assuntos, func(t estudo.TopicoResumido) bool { return t.Nome == estudo.NomeComportamental })
+	jaFeitas, err := estudo.PerguntasJaFeitas(tx, prep.ID, simuladoID)
+	return ia.PedidoSimulado{Vaga: prep.Vaga, Empresa: prep.Empresa, DescricaoVaga: prep.DescricaoVaga, Assuntos: assuntos,
+		Falas: falas, Total: total, JaFeitas: jaFeitas}, prep.ID, err
 }
 
 // erroDoSimulado traduz os erros de regra do simulado para a tela.
@@ -53,7 +61,7 @@ func (s *Servidor) comecarSimulado(w http.ResponseWriter, r *http.Request) error
 	var prepID int64
 	var aberto *estudo.Simulado
 	err = s.banco.Transacao(func(tx *sql.Tx) error {
-		if pedido, prepID, err = pedidoSimulado(tx, nil, p.Total); err != nil {
+		if pedido, prepID, err = pedidoSimulado(tx, 0, nil, p.Total); err != nil {
 			return err
 		}
 		_, aberto, err = estudo.SimuladosDaPreparacao(tx, prepID)
@@ -126,7 +134,7 @@ func (s *Servidor) responderSimulado(w http.ResponseWriter, r *http.Request) err
 		if sim.Encerrado || sim.Terminou || !sim.Esperando() {
 			return estudo.ErrInvalido
 		}
-		pedido, _, err = pedidoSimulado(tx, nil, sim.Total)
+		pedido, _, err = pedidoSimulado(tx, id, nil, sim.Total)
 		return err
 	})
 	if err != nil {
@@ -175,6 +183,7 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 	}
 	var sim *estudo.Simulado
 	var pedido ia.PedidoSimulado
+	var prepID int64
 	err = s.banco.Transacao(func(tx *sql.Tx) error {
 		if sim, err = estudo.ObterSimulado(tx, id); err != nil {
 			return err
@@ -183,7 +192,7 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 		if sim.Esperando() && !sim.Terminou {
 			falas = falas[:len(falas)-1]
 		}
-		pedido, _, err = pedidoSimulado(tx, falas, sim.Total)
+		pedido, prepID, err = pedidoSimulado(tx, id, falas, sim.Total)
 		return err
 	})
 	if err != nil {
@@ -196,7 +205,7 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 		return invalido("Responda pelo menos uma pergunta antes de ver o feedback.")
 	}
 
-	itens, err := s.ia.FeedbackSimulado(r.Context(), pedido)
+	feedback, err := s.ia.FeedbackSimulado(r.Context(), pedido)
 	if err != nil {
 		return err
 	}
@@ -205,8 +214,18 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 		nomes[a.ID] = a.Nome
 	}
 	err = s.banco.Transacao(func(tx *sql.Tx) error {
-		retornos := make([]estudo.RetornoResposta, 0, len(itens))
-		for _, it := range itens {
+		var comportamental int64 // criado na primeira resposta que não é técnica
+		retornos := make([]estudo.RetornoResposta, 0, len(feedback.Itens))
+		for _, it := range feedback.Itens {
+			if estudo.TipoDaPergunta(it.Pergunta) != estudo.PerguntaTecnica {
+				if comportamental == 0 {
+					if comportamental, err = estudo.AssuntoComportamental(tx, prepID); err != nil {
+						return err
+					}
+					nomes[comportamental] = estudo.NomeComportamental
+				}
+				it.TopicoID = comportamental
+			}
 			ret := estudo.RetornoResposta{Pergunta: it.Pergunta, Enunciado: it.Enunciado, Veredito: it.Veredito,
 				Classe: it.Classe, Resumo: it.Resumo, Faltou: it.Faltou, Nivel: it.Nivel}
 			// Só pergunta de um assunto da preparação ganha cards e entra na avaliação.
@@ -218,7 +237,7 @@ func (s *Servidor) encerrarSimulado(w http.ResponseWriter, r *http.Request) erro
 			}
 			retornos = append(retornos, ret)
 		}
-		if _, err := estudo.EncerrarSimulado(tx, sim, retornos); err != nil {
+		if _, err := estudo.EncerrarSimulado(tx, sim, feedback.Geral, retornos); err != nil {
 			return err
 		}
 		sim, err = estudo.ObterSimulado(tx, id)

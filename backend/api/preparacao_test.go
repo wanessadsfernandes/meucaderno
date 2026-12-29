@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,21 +51,22 @@ func TestPreparacaoAPI(t *testing.T) {
 	}
 
 	data := time.Now().AddDate(0, 0, 10).Format("2006-01-02")
-	criar := map[string]any{"vaga": "Engenharia de IA", "data_entrevista": data, "assuntos": sugestao.Assuntos}
+	criar := map[string]any{"vaga": "Engenharia de IA", "empresa": "MJV", "data_entrevista": data, "assuntos": sugestao.Assuntos}
 	c.status("POST", "/api/preparacao", map[string]any{"vaga": "IA", "data_entrevista": "2020-01-01", "assuntos": sugestao.Assuntos}, 422)
 	c.status("POST", "/api/preparacao", criar, 200)
 	c.status("POST", "/api/preparacao", criar, 409)
 
 	painel := esperarPreparo(c)
-	if len(painel.Assuntos) != 2 || painel.Perguntas != 5+estudo.PerguntasPorAssunto*2+5 {
+	if len(painel.Assuntos) != 2 || painel.Empresa != "MJV" || painel.Perguntas != 5+estudo.PerguntasPorAssunto*2+5 {
 		t.Fatalf("assuntos com aula e perguntas de entrevista: %+v", painel)
 	}
 
-	// Editar: data, vaga e descrição mudam; data inválida é recusada.
+	// Editar: data, vaga, empresa e descrição mudam; data inválida e empresa longa demais são recusadas.
 	novaData := time.Now().AddDate(0, 0, 13).Format("2006-01-02")
 	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "IA", "data_entrevista": "2020-01-01"}, 422)
-	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "Engenharia de agentes", "data_entrevista": novaData, "descricao_vaga": "LLMs em produção"}, 200)
-	if p := esperarPreparo(c); p.Vaga != "Engenharia de agentes" || p.DataEntrevista != novaData || p.DescricaoVaga != "LLMs em produção" || p.Faltam != 13 {
+	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "IA", "empresa": strings.Repeat("x", 81), "data_entrevista": novaData}, 422)
+	c.status("PATCH", "/api/preparacao", map[string]string{"vaga": "Engenharia de agentes", "empresa": "MJV Tech", "data_entrevista": novaData, "descricao_vaga": "LLMs em produção"}, 200)
+	if p := esperarPreparo(c); p.Vaga != "Engenharia de agentes" || p.Empresa != "MJV Tech" || p.DataEntrevista != novaData || p.DescricaoVaga != "LLMs em produção" || p.Faltam != 13 {
 		t.Fatalf("depois de editar: %+v", p.Preparacao)
 	}
 
@@ -134,12 +136,20 @@ func TestPreparacaoAPI(t *testing.T) {
 
 	encerrar := fmt.Sprintf("/api/preparacao/simulados/%d/encerrar", sim.ID)
 	sim = pedirOK[estudo.Simulado](c, "POST", encerrar, nil)
-	if !sim.Encerrado || sim.Feedback == nil || len(sim.Feedback.Itens) != 1 || sim.Feedback.Cards != 1 {
+	if !sim.Encerrado || sim.Feedback == nil || len(sim.Feedback.Itens) != 1 || sim.Feedback.Cards != 1 || len(sim.Feedback.Geral.Fortes) != 1 {
 		t.Fatalf("feedback só da pergunta respondida: %+v", sim.Feedback)
+	}
+	// A 1ª pergunta é a apresentação: a entrevistadora fala pela empresa e a resposta vai para o assunto comportamental.
+	if sim.Falas[0].Texto != "fala 0 na MJV Tech, 0 já feitas" || sim.Feedback.Itens[0].Topico != estudo.NomeComportamental {
+		t.Fatalf("apresentação: fala %q, assunto %q", sim.Falas[0].Texto, sim.Feedback.Itens[0].Topico)
 	}
 	c.status("POST", responder, map[string]string{"texto": "tarde demais"}, 409)
 
+	// O segundo simulado recebe as perguntas principais do primeiro (a 2ª; a apresentação fica de fora).
 	outro := pedirOK[estudo.Simulado](c, "POST", "/api/preparacao/simulados", map[string]int{"total": 8})
+	if outro.Falas[0].Texto != "fala 0 na MJV Tech, 1 já feitas" {
+		t.Fatalf("segundo simulado sem as perguntas do primeiro: %q", outro.Falas[0].Texto)
+	}
 	c.status("POST", fmt.Sprintf("/api/preparacao/simulados/%d/encerrar", outro.ID), nil, 422)
 	c.status("DELETE", fmt.Sprintf("/api/preparacao/simulados/%d", outro.ID), nil, 200)
 
@@ -150,6 +160,10 @@ func TestPreparacaoAPI(t *testing.T) {
 	}
 	if len(painel.Simulados) != 1 || painel.SimuladoAberto != nil {
 		t.Fatalf("painel no fim: simulados %+v", painel.Simulados)
+	}
+	i = slices.IndexFunc(painel.Assuntos, func(a estudo.AssuntoPreparacao) bool { return a.Nome == estudo.NomeComportamental })
+	if i < 0 || painel.Assuntos[i].Perguntas != 1 || painel.Assuntos[i].Area != "Carreira" {
+		t.Fatalf("assunto comportamental no painel: %+v", painel.Assuntos)
 	}
 
 	c.status("POST", "/api/preparacao/encerrar", nil, 200)
