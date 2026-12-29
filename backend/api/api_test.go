@@ -124,10 +124,10 @@ func (iaFalsa) PerguntasDoMaterial(_ context.Context, p ia.PedidoMaterialEntrevi
 
 func (iaFalsa) FalaEntrevistadora(_ context.Context, p ia.PedidoSimulado, podeAprofundar, ultima bool) (*ia.FalaIA, error) {
 	// Aprofunda sempre que pode: o teste vê o seguimento e depois a próxima pergunta.
-	return &ia.FalaIA{Aprofundar: podeAprofundar, Texto: fmt.Sprintf("fala %d", len(p.Falas))}, nil
+	return &ia.FalaIA{Aprofundar: podeAprofundar, Texto: fmt.Sprintf("fala %d na %s, %d já feitas", len(p.Falas), p.Empresa, len(p.JaFeitas))}, nil
 }
 
-func (iaFalsa) FeedbackSimulado(_ context.Context, p ia.PedidoSimulado) ([]ia.ItemFeedback, error) {
+func (iaFalsa) FeedbackSimulado(_ context.Context, p ia.PedidoSimulado) (*ia.RetornoSimulado, error) {
 	itens := []ia.ItemFeedback{}
 	for _, f := range p.Falas {
 		if f.Papel == "entrevistadora" && !f.Aprofundamento {
@@ -135,7 +135,7 @@ func (iaFalsa) FeedbackSimulado(_ context.Context, p ia.PedidoSimulado) ([]ia.It
 				Cards: []estudo.CardNovo{{Tipo: "flash", Pergunta: "Lacuna", Resposta: "r", Nivel: 1, Correta: -1}}})
 		}
 	}
-	return itens, nil
+	return &ia.RetornoSimulado{Geral: estudo.AvaliacaoGeral{Fortes: []string{"Clara"}, Melhorar: []string{"Dar exemplos"}}, Itens: itens}, nil
 }
 
 func (iaFalsa) ResponderChat(_ context.Context, mensagens []ia.MensagemChat, _ *estudo.Card, escrever func(string)) error {

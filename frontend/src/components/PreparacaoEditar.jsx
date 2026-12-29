@@ -5,19 +5,20 @@ import { diaPorExtenso } from '../util'
 import { Cantos, Pontos } from './Pecas'
 import CamposVaga from './CamposVaga'
 
-/** Editar vaga, data e descrição da preparação ativa. */
+/** Editar vaga, empresa, data e descrição da preparação ativa. */
 export default function PreparacaoEditar({ painel, onSalvo, onCancelar, onErro }) {
-  const [vaga, setVaga] = useState(painel.vaga)
-  const [data, setData] = useState(painel.data_entrevista)
-  const [descricao, setDescricao] = useState(painel.descricao_vaga)
+  const [dados, setDados] = useState(() => ({
+    vaga: painel.vaga, empresa: painel.empresa, data_entrevista: painel.data_entrevista, descricao_vaga: painel.descricao_vaga,
+  }))
   const [salvando, setSalvando] = useState(false)
+  const data = dados.data_entrevista
   const mudouData = data && data !== painel.data_entrevista
 
   async function salvar(e) {
     e.preventDefault()
     setSalvando(true)
     try {
-      await api.editarPreparacao({ vaga: vaga.trim(), data_entrevista: data, descricao_vaga: descricao.trim() })
+      await api.editarPreparacao(dados)
       onSalvo()
     } catch (err) {
       onErro(err.message)
@@ -29,7 +30,7 @@ export default function PreparacaoEditar({ painel, onSalvo, onCancelar, onErro }
     <form className="ficha material form prep-form" style={{ '--cor': 'var(--ouro)' }} onSubmit={salvar}>
       <Cantos quantos={2} />
       <h2 className="prep-h2">Dados da entrevista</h2>
-      <CamposVaga vaga={vaga} onVaga={setVaga} data={data} onData={setData} descricao={descricao} onDescricao={setDescricao} />
+      <CamposVaga dados={dados} onMudar={(parte) => setDados((d) => ({ ...d, ...parte }))} />
       {mudouData && (
         <p className="campo-dica topo">
           <CalendarDays className="ic" aria-hidden="true" />
@@ -39,10 +40,10 @@ export default function PreparacaoEditar({ painel, onSalvo, onCancelar, onErro }
       )}
       <p className={`campo-dica${mudouData ? '' : ' topo'}`}>
         <Sparkles className="ic" aria-hidden="true" />
-        A vaga e a descrição valem para as próximas perguntas da IA e para os simulados. As perguntas que já existem ficam como estão.
+        A vaga, a empresa e a descrição valem para as próximas perguntas da IA e para os simulados. As perguntas que já existem ficam como estão.
       </p>
       <div className="acoes" style={{ marginTop: 16 }}>
-        <button className="btn" type="submit" disabled={salvando || vaga.trim().length < 2 || !data}>
+        <button className="btn" type="submit" disabled={salvando || dados.vaga.trim().length < 2 || !data}>
           {salvando ? <><Pontos />Salvando…</> : <><Check className="ic" aria-hidden="true" />Salvar</>}
         </button>
         <button className="btn sec" type="button" onClick={onCancelar} disabled={salvando}>Cancelar</button>

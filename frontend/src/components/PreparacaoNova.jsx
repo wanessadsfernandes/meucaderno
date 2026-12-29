@@ -6,11 +6,9 @@ import { Cantos, Ilus, Pontos } from './Pecas'
 import NovoAssunto from './NovoAssunto'
 import CamposVaga from './CamposVaga'
 
-/** Criar a preparação: a vaga, a data e a descrição; a IA sugere os assuntos e você escolhe. */
+/** Criar a preparação: a vaga, a empresa, a data e a descrição; a IA sugere os assuntos e você escolhe. */
 export default function PreparacaoNova({ estado, onCriada, onErro }) {
-  const [vaga, setVaga] = useState('')
-  const [data, setData] = useState(() => diaDaqui(14))
-  const [descricao, setDescricao] = useState('')
+  const [dados, setDados] = useState(() => ({ vaga: '', empresa: '', data_entrevista: diaDaqui(14), descricao_vaga: '' }))
   const [assuntos, setAssuntos] = useState(null) // sugeridos e incluídos, cada um com "marcado"
   const [ocupado, setOcupado] = useState(null) // null | 'sugerindo' | 'criando'
 
@@ -18,7 +16,7 @@ export default function PreparacaoNova({ estado, onCriada, onErro }) {
     e.preventDefault()
     setOcupado('sugerindo')
     try {
-      const { assuntos: sugeridos } = await api.sugerirAssuntos(vaga.trim(), descricao.trim())
+      const { assuntos: sugeridos } = await api.sugerirAssuntos(dados.vaga.trim(), dados.descricao_vaga.trim())
       setAssuntos(sugeridos.map((a) => ({ ...a, marcado: true })))
     } catch (err) {
       onErro(err.message)
@@ -37,10 +35,7 @@ export default function PreparacaoNova({ estado, onCriada, onErro }) {
   async function criar() {
     setOcupado('criando')
     try {
-      await api.criarPreparacao({
-        vaga: vaga.trim(), data_entrevista: data, descricao_vaga: descricao.trim(),
-        assuntos: assuntos.filter((a) => a.marcado),
-      })
+      await api.criarPreparacao({ ...dados, assuntos: assuntos.filter((a) => a.marcado) })
       onCriada()
     } catch (err) {
       onErro(err.message)
@@ -59,9 +54,9 @@ export default function PreparacaoNova({ estado, onCriada, onErro }) {
 
       <form className="ficha material form prep-form" style={{ '--cor': 'var(--ouro)' }} onSubmit={sugerir}>
         <Cantos quantos={2} />
-        <CamposVaga vaga={vaga} onVaga={setVaga} data={data} onData={setData} descricao={descricao} onDescricao={setDescricao} />
+        <CamposVaga dados={dados} onMudar={(parte) => setDados((d) => ({ ...d, ...parte }))} />
         <div className="acoes" style={{ marginTop: 14 }}>
-          <button className={`btn${assuntos ? ' sec' : ''}`} type="submit" disabled={!!ocupado || vaga.trim().length < 2}>
+          <button className={`btn${assuntos ? ' sec' : ''}`} type="submit" disabled={!!ocupado || dados.vaga.trim().length < 2}>
             {ocupado === 'sugerindo' ? <><Pontos />A IA está pensando nos assuntos…</>
               : assuntos ? <><RotateCcw className="ic" aria-hidden="true" />Sugerir outros assuntos</>
                 : <><Sparkles className="ic" aria-hidden="true" />Sugerir os assuntos</>}
@@ -98,7 +93,7 @@ export default function PreparacaoNova({ estado, onCriada, onErro }) {
           </article>
 
           <div className="acoes">
-            <button className="btn grande" onClick={criar} disabled={!marcados || !!ocupado || !data}>
+            <button className="btn grande" onClick={criar} disabled={!marcados || !!ocupado || !dados.data_entrevista}>
               {ocupado === 'criando' ? <><Pontos />Criando…</> : <><Briefcase className="ic" aria-hidden="true" />{marcados ? `Criar a preparação com ${marcados} ${marcados === 1 ? 'assunto' : 'assuntos'}` : 'Marque os assuntos'}</>}
             </button>
           </div>

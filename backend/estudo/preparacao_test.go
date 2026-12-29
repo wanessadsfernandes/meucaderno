@@ -66,7 +66,7 @@ func TestIncluirAntecipaRevisoes(t *testing.T) {
 				return err
 			}
 		}
-		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 10)), "")
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(relogio.AddDate(0, 0, 10))})
 		if err != nil {
 			return err
 		}
@@ -105,7 +105,7 @@ func TestEditarPreparacao(t *testing.T) {
 	defer FixarRelogio(func() time.Time { return relogio })()
 
 	err = b.Transacao(func(tx *sql.Tx) error {
-		if err := EditarPreparacao(tx, "IA", dia(relogio), ""); !errors.Is(err, ErrNaoEncontrado) {
+		if err := EditarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(relogio)}); !errors.Is(err, ErrNaoEncontrado) {
 			t.Errorf("sem preparação ativa: %v", err)
 		}
 		if _, err := tx.Exec(`INSERT INTO areas (id, nome, slot) VALUES (1, 'IA', 0);
@@ -120,7 +120,7 @@ func TestEditarPreparacao(t *testing.T) {
 		if _, err := tx.Exec("UPDATE cards SET novo = 0, due = ?, fsrs = ? WHERE id = ?", instante(emNove), estadoFSRSNovo(emNove), id); err != nil {
 			return err
 		}
-		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 20)), "")
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(relogio.AddDate(0, 0, 20))})
 		if err != nil {
 			return err
 		}
@@ -129,7 +129,7 @@ func TestEditarPreparacao(t *testing.T) {
 		}
 
 		// Para mais longe: nada muda nos cards.
-		if err := EditarPreparacao(tx, " Agentes ", dia(relogio.AddDate(0, 0, 30)), " LLMs "); err != nil {
+		if err := EditarPreparacao(tx, DadosVaga{Vaga: " Agentes ", Empresa: " MJV ", DataEntrevista: dia(relogio.AddDate(0, 0, 30)), DescricaoVaga: " LLMs "}); err != nil {
 			return err
 		}
 		var due string
@@ -141,12 +141,12 @@ func TestEditarPreparacao(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if p.Vaga != "Agentes" || p.DescricaoVaga != "LLMs" || p.Faltam != 30 {
+		if p.Vaga != "Agentes" || p.Empresa != "MJV" || p.DescricaoVaga != "LLMs" || p.Faltam != 30 {
 			t.Errorf("dados editados: %+v", p)
 		}
 
 		// Para mais perto (6 dias, teto de 3): o card que venceria em 9 dias é antecipado.
-		if err := EditarPreparacao(tx, "Agentes", dia(relogio.AddDate(0, 0, 6)), ""); err != nil {
+		if err := EditarPreparacao(tx, DadosVaga{Vaga: "Agentes", DataEntrevista: dia(relogio.AddDate(0, 0, 6))}); err != nil {
 			return err
 		}
 		tx.QueryRow("SELECT due FROM cards WHERE id = ?", id).Scan(&due)
@@ -193,11 +193,11 @@ func TestPreparacao(t *testing.T) {
 				return err
 			}
 		}
-		id, err := CriarPreparacao(tx, "Engenharia de IA", dia(relogio.AddDate(0, 0, 4)), "")
+		id, err := CriarPreparacao(tx, DadosVaga{Vaga: "Engenharia de IA", DataEntrevista: dia(relogio.AddDate(0, 0, 4))})
 		if err != nil {
 			return err
 		}
-		if _, err := CriarPreparacao(tx, "Outra", dia(relogio), ""); !errors.Is(err, ErrJaExiste) {
+		if _, err := CriarPreparacao(tx, DadosVaga{Vaga: "Outra", DataEntrevista: dia(relogio)}); !errors.Is(err, ErrJaExiste) {
 			t.Errorf("segunda preparação ativa: %v, queria ErrJaExiste", err)
 		}
 		return IncluirNaPreparacao(tx, id, []int64{1, 2, 2})
@@ -301,7 +301,7 @@ func TestRodadaInteira(t *testing.T) {
 				return err
 			}
 		}
-		prep, err := CriarPreparacao(tx, "IA", dia(relogio.AddDate(0, 0, 10)), "")
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(relogio.AddDate(0, 0, 10))})
 		if err != nil {
 			return err
 		}
@@ -375,6 +375,93 @@ func TestRodadaInteira(t *testing.T) {
 	}
 }
 
+func TestTipoDaPergunta(t *testing.T) {
+	var roteiro []string
+	for n := 1; n <= 8; n++ {
+		roteiro = append(roteiro, TipoDaPergunta(n))
+	}
+	quer := []string{PerguntaApresentacao, PerguntaTecnica, PerguntaComportamental, PerguntaTecnica,
+		PerguntaTecnica, PerguntaComportamental, PerguntaTecnica, PerguntaTecnica}
+	if !slices.Equal(roteiro, quer) {
+		t.Errorf("roteiro de 8: %v", roteiro)
+	}
+}
+
+func TestAssuntoComportamental(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "comportamental.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	err = b.Transacao(func(tx *sql.Tx) error {
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(hoje().AddDate(0, 0, 5))})
+		if err != nil {
+			return err
+		}
+		id, err := AssuntoComportamental(tx, prep)
+		if err != nil {
+			return err
+		}
+		// Na segunda vez, o mesmo assunto: nada duplica.
+		if outro, err := AssuntoComportamental(tx, prep); err != nil || outro != id {
+			t.Errorf("segunda chamada: %d (%v), queria %d", outro, err, id)
+		}
+		assuntos, err := AssuntosDaPreparacao(tx, prep)
+		if err != nil {
+			return err
+		}
+		if len(assuntos) != 1 || assuntos[0].ID != id || assuntos[0].Area != "Carreira" || assuntos[0].Status != "ativo" {
+			t.Errorf("assuntos da preparação: %+v", assuntos)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPerguntasJaFeitas(t *testing.T) {
+	b, err := Abrir(filepath.Join(t.TempDir(), "jafeitas.db"), 15)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Fechar()
+	err = b.Transacao(func(tx *sql.Tx) error {
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(hoje().AddDate(0, 0, 5))})
+		if err != nil {
+			return err
+		}
+		primeiro, err := CriarSimulado(tx, prep, 5, "Me conta de você.")
+		if err != nil {
+			return err
+		}
+		falas := append(primeiro.Falas, Fala{Papel: "eu", Texto: "Sou a Wanessa.", Pergunta: 1},
+			Fala{Papel: "entrevistadora", Texto: "Como funciona um RAG?", Pergunta: 2},
+			Fala{Papel: "eu", Texto: "Busca e gera.", Pergunta: 2},
+			Fala{Papel: "entrevistadora", Texto: "E o chunking?", Pergunta: 2, Aprofundamento: true},
+			Fala{Papel: "eu", Texto: "Divide.", Pergunta: 2},
+			Fala{Papel: "entrevistadora", Texto: "Obrigada!", Pergunta: 2, Fim: true})
+		if err := SalvarFalas(tx, primeiro.ID, len(primeiro.Falas), falas); err != nil {
+			return err
+		}
+		segundo, err := CriarSimulado(tx, prep, 5, "Fale sobre a sua trajetória.")
+		if err != nil {
+			return err
+		}
+		// Para o segundo, só a pergunta principal do primeiro: sem apresentação, seguimento nem encerramento.
+		if feitas, err := PerguntasJaFeitas(tx, prep, segundo.ID); err != nil || !slices.Equal(feitas, []string{"Como funciona um RAG?"}) {
+			t.Errorf("já feitas para o segundo: %v (%v)", feitas, err)
+		}
+		if feitas, err := PerguntasJaFeitas(tx, prep, primeiro.ID); err != nil || len(feitas) != 0 {
+			t.Errorf("já feitas para o primeiro: %v (%v)", feitas, err)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestSimuladoNoBanco(t *testing.T) {
 	b, err := Abrir(filepath.Join(t.TempDir(), "simulado.db"), 15)
 	if err != nil {
@@ -386,7 +473,7 @@ func TestSimuladoNoBanco(t *testing.T) {
 			INSERT INTO topicos (id, area_id, nome, status) VALUES (1, 1, 'RAG', 'ativo'), (2, 1, 'Agentes', 'ativo')`); err != nil {
 			return err
 		}
-		prep, err := CriarPreparacao(tx, "IA", dia(hoje()), "")
+		prep, err := CriarPreparacao(tx, DadosVaga{Vaga: "IA", DataEntrevista: dia(hoje())})
 		if err != nil {
 			return err
 		}
@@ -413,7 +500,7 @@ func TestSimuladoNoBanco(t *testing.T) {
 		if !s.Aprofundou() || !s.Respondeu() {
 			t.Errorf("depois do seguimento: %+v", s)
 		}
-		f, err := EncerrarSimulado(tx, s, []RetornoResposta{
+		f, err := EncerrarSimulado(tx, s, AvaliacaoGeral{Fortes: []string{"Exemplos concretos"}}, []RetornoResposta{
 			{Pergunta: 1, Classe: "medio", TopicoID: 1, Nivel: 1, Cards: 2},
 			{Pergunta: 2, Classe: "fraco", TopicoID: 2, Nivel: 1, Cards: 1},
 			{Pergunta: 3, Classe: "forte"},              // sem assunto: fica fora da avaliação
@@ -424,6 +511,9 @@ func TestSimuladoNoBanco(t *testing.T) {
 		}
 		if f.Boas != 2 || f.ParaEstudar != 2 || f.Cards != 3 || f.Minutos < 1 {
 			t.Errorf("feedback: %+v", f)
+		}
+		if gravado, err := ObterSimulado(tx, s.ID); err != nil || !slices.Equal(gravado.Feedback.Geral.Fortes, []string{"Exemplos concretos"}) {
+			t.Errorf("avaliação geral gravada: %v", err)
 		}
 		// Cada resposta com assunto virou uma revisão dele (média acerta, fraca erra) e entrou na janela do nível.
 		var avaliacao string
@@ -459,7 +549,7 @@ func TestSimuladoNoBanco(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if _, err := EncerrarSimulado(tx, outro, []RetornoResposta{{Pergunta: 1, Classe: "forte"}}); err != nil {
+		if _, err := EncerrarSimulado(tx, outro, AvaliacaoGeral{}, []RetornoResposta{{Pergunta: 1, Classe: "forte"}}); err != nil {
 			return err
 		}
 		var sessoes int
