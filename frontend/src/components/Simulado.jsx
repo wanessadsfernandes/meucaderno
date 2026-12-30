@@ -3,7 +3,7 @@ import { Keyboard, MessagesSquare, Mic, Play, Send, Sparkles, Square, Trash2, Vo
 import { api } from '../api'
 import { nomeDoDia, plural } from '../util'
 import { calar, falar, temDitado, temLeitura, useDitado } from '../voz'
-import { Ilus, Pontos, Seg } from './Pecas'
+import { FortesEMelhorar, Ilus, Pontos, Seg } from './Pecas'
 
 const LER_EM_VOZ = 'simulado-ler-em-voz'
 
@@ -291,10 +291,7 @@ function AvaliacaoGeral({ geral }) {
   return (
     <section className="bloco">
       <div className="bloco-cab"><div><h2>Avaliação geral</h2><p className="sub">A entrevista como um todo, do jeito que a entrevistadora contaria para a equipe.</p></div></div>
-      <div className="sim-geral">
-        {fortes.length > 0 && <div className="bom"><h3>O que funcionou</h3><ul>{fortes.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
-        {melhorar.length > 0 && <div className="melhorar"><h3>Para melhorar</h3><ul>{melhorar.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
-      </div>
+      <FortesEMelhorar fortes={fortes} melhorar={melhorar} tituloFortes="O que funcionou" />
     </section>
   )
 }

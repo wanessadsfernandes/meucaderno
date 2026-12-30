@@ -161,12 +161,6 @@ func anteciparRevisoes(tx *sql.Tx, preparacaoID int64, entrevista string) error 
 	return err
 }
 
-// EncerrarPreparacao desliga a preparação ativa: os cards seguem no caderno, no ritmo normal.
-func EncerrarPreparacao(tx *sql.Tx) error {
-	_, err := tx.Exec("UPDATE preparacoes SET ativa = 0, encerrada_em = ? WHERE ativa = 1", instante(agora()))
-	return err
-}
-
 // InserirPerguntas grava perguntas de entrevista no tópico: entram como cards novos (só nas
 // rodadas enquanto a preparação estiver ativa) e devolvem os ids.
 func InserirPerguntas(tx *sql.Tx, topicoID int64, cards []CardNovo) ([]int64, error) {

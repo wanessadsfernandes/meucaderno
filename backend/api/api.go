@@ -27,6 +27,7 @@ type IA interface {
 	PerguntasDoMaterial(ctx context.Context, p ia.PedidoMaterialEntrevista, assuntos []estudo.TopicoResumido) ([]ia.PerguntaMaterial, error)
 	FalaEntrevistadora(ctx context.Context, p ia.PedidoSimulado, podeAprofundar, ultima bool) (*ia.FalaIA, error)
 	FeedbackSimulado(ctx context.Context, p ia.PedidoSimulado) (*ia.RetornoSimulado, error)
+	AnalisePreparacao(ctx context.Context, p ia.PedidoAnalise) (*estudo.SinteseAnalise, error)
 }
 
 // Garante, na compilação, que *ia.Cliente satisfaz IA.
@@ -88,6 +89,8 @@ func Novo(banco *estudo.Banco, cliente IA, frontend fs.FS) http.Handler {
 	mux.Handle("DELETE /api/preparacao/simulados/{id}", rota(s.descartarSimulado))
 	mux.Handle("POST /api/preparacao/simulados/{id}/responder", rota(s.responderSimulado))
 	mux.Handle("POST /api/preparacao/simulados/{id}/encerrar", rota(s.encerrarSimulado))
+	mux.Handle("GET /api/preparacoes", rota(s.preparacoesAnteriores))
+	mux.Handle("GET /api/preparacoes/{id}/analise", rota(s.verAnalise))
 	// Qualquer outro /api/... é 404 em JSON (sem isto cairia no frontend e voltaria HTML).
 	mux.Handle("/api/", rota(func(http.ResponseWriter, *http.Request) error {
 		return falha(http.StatusNotFound, "Rota não encontrada.")

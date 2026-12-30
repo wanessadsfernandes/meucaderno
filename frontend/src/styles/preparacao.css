@@ -175,6 +175,22 @@
 .fala-ouvir:hover { background: var(--pergaminho-2); }
 .fala-ouvir .ic { width: 18px; height: 18px; }
 
+/* (g) análise da preparação encerrada */
+.an-resumo { margin: 0 0 16px; font-size: 16px; line-height: 1.6; }
+.an-seguir { margin-top: 16px; padding-top: 14px; border-top: 1.5px dashed var(--linha); }
+.an-seguir h3 { margin: 0 0 6px; font-family: var(--titulo); font-size: 17px; }
+.an-seguir ul { margin: 0; padding-left: 20px; line-height: 1.55; }
+.an-sims { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.an-sims li { display: grid; grid-template-columns: 170px 1fr auto; align-items: center; gap: 12px; }
+.an-sims small { color: var(--apagado); }
+.an-sims .trilho b { background: var(--ameixa2); }
+.an-sims li > :last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.an-assunto { display: grid; grid-template-columns: 14px minmax(0, 1fr) 170px; align-items: center; gap: 10px; padding: 7px 4px; }
+.an-assunto small { display: block; color: var(--apagado); font-size: 13px; }
+.an-acoes { display: flex; justify-content: center; margin: 24px 0 4px; }
+.prep-anteriores { margin-top: 24px; }
+.prep-encerrar .pontos { align-self: center; }
+
 @media (max-width: 759px) {
   .prep-assunto { grid-template-columns: 10px minmax(0, 1fr) 90px; }
   .prep-assunto .medidor .trilho { display: none; }
@@ -182,6 +198,10 @@
   .fala { max-width: 100%; }
   .sim-inicio-ilus { display: none; }
   .prep-rodada { padding: 14px 16px; }
+  .an-sims li { grid-template-columns: minmax(0, 1fr) auto; }
+  .an-sims .trilho { grid-column: 1 / -1; grid-row: 2; }
+  .an-assunto { grid-template-columns: 10px minmax(0, 1fr) 90px; }
+  .an-assunto .medidor .trilho { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .voz-onda i { animation: none; }

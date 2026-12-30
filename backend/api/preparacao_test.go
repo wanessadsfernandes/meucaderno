@@ -166,7 +166,33 @@ func TestPreparacaoAPI(t *testing.T) {
 		t.Fatalf("assunto comportamental no painel: %+v", painel.Assuntos)
 	}
 
-	c.status("POST", "/api/preparacao/encerrar", nil, 200)
+	// Se a IA falha, a preparação não é encerrada.
+	if anteriores := pedirOK[map[string][]estudo.PreparacaoAnterior](c, "GET", "/api/preparacoes", nil); len(anteriores["anteriores"]) != 0 {
+		t.Fatalf("anteriores antes de encerrar: %+v", anteriores)
+	}
+	vaga := map[string]string{"vaga": "Engenharia de agentes", "empresa": "MJV Tech", "data_entrevista": novaData, "descricao_vaga": "falhe"}
+	c.status("PATCH", "/api/preparacao", vaga, 200)
+	c.status("POST", "/api/preparacao/encerrar", nil, 502)
+	if p := pedirOK[respostaPainel](c, "GET", "/api/preparacao", nil).Preparacao; p == nil {
+		t.Fatal("a preparação foi encerrada sem a análise")
+	}
+	vaga["descricao_vaga"] = "LLMs em produção"
+	c.status("PATCH", "/api/preparacao", vaga, 200)
+
+	analise := pedirOK[estudo.AnalisePreparacao](c, "POST", "/api/preparacao/encerrar", nil)
+	if analise.Sintese.Resumo != "1 simulados na MJV Tech" || len(analise.Simulados) != 1 || len(analise.Assuntos) != len(painel.Assuntos) || analise.EncerradaEm == "" {
+		t.Fatalf("análise: %+v", analise)
+	}
+	c.status("POST", "/api/preparacao/encerrar", nil, 404)
+	anteriores := pedirOK[map[string][]estudo.PreparacaoAnterior](c, "GET", "/api/preparacoes", nil)["anteriores"]
+	if len(anteriores) != 1 || anteriores[0].Prontidao == nil || *anteriores[0].Prontidao != analise.Prontidao {
+		t.Fatalf("anteriores: %+v", anteriores)
+	}
+	reaberta := pedirOK[estudo.AnalisePreparacao](c, "GET", fmt.Sprintf("/api/preparacoes/%d/analise", anteriores[0].ID), nil)
+	if reaberta.Sintese.Resumo != analise.Sintese.Resumo || reaberta.Prontidao != analise.Prontidao {
+		t.Fatalf("análise reaberta: %+v", reaberta)
+	}
+	c.status("GET", "/api/preparacoes/999/analise", nil, 404)
 	var vazio map[string]any
 	_, b := c.pedir("GET", "/api/preparacao", nil)
 	if json.Unmarshal(b, &vazio); vazio["preparacao"] != nil {

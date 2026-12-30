@@ -7,6 +7,8 @@ import PreparacaoNova from './PreparacaoNova'
 import PreparacaoEditar from './PreparacaoEditar'
 import PreparacaoGeral from './PreparacaoGeral'
 import PreparacaoMateriais from './PreparacaoMateriais'
+import PreparacoesAnteriores from './PreparacoesAnteriores'
+import AnalisePreparacao from './AnalisePreparacao'
 import Simulado from './Simulado'
 
 function prazo(faltam) {
@@ -16,13 +18,15 @@ function prazo(faltam) {
   return 'já passou'
 }
 
-/** Aba Entrevista: sem preparação ativa, a tela de criar; com ela, visão geral, materiais e simulado.
+/** Aba Entrevista: sem preparação ativa, a tela de criar e as anteriores; com ela, visão geral, materiais e
+ *  simulado. A análise de uma preparação encerrada fica por cima de tudo, até ser fechada.
  *  onRodada(cards, composicao) abre a revisão; onTreinar(id) a prática de um assunto. */
 export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErro }) {
   const [painel, setPainel] = useState(undefined) // undefined: carregando; null: sem preparação
   const [vista, setVista] = useState('geral')
   const [editando, setEditando] = useState(false)
   const [abrindoRodada, setAbrindoRodada] = useState(false)
+  const [analise, setAnalise] = useState(null) // { dados, nova }; nova: logo depois de encerrar
 
   const carregar = useCallback(async () => {
     try {
@@ -49,6 +53,19 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
     onMudou()
   }, [carregar, onMudou])
 
+  function encerrada(dados) {
+    setAnalise({ dados, nova: true })
+    mudou()
+  }
+
+  async function abrirAnalise(id) {
+    try {
+      setAnalise({ dados: await api.analisePreparacao(id), nova: false })
+    } catch (e) {
+      onErro(e.message)
+    }
+  }
+
   async function comecarRodada(soFracos = false) {
     setAbrindoRodada(true)
     try {
@@ -62,8 +79,21 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
     }
   }
 
+  const telaAnalise = analise && <AnalisePreparacao analise={analise.dados} nova={analise.nova} onFechar={() => setAnalise(null)} />
+  if (painel === null) {
+    // Só escondidos enquanto a análise está aberta: voltar não perde o que foi digitado nem os assuntos sugeridos.
+    return (
+      <>
+        {telaAnalise}
+        <div hidden={!!analise}>
+          <PreparacaoNova estado={estado} onCriada={mudou} onErro={onErro} />
+          <PreparacoesAnteriores onAbrir={abrirAnalise} onErro={onErro} />
+        </div>
+      </>
+    )
+  }
+  if (telaAnalise) return telaAnalise
   if (painel === undefined) return <div className="carregando"><Pontos />Carregando a preparação…</div>
-  if (painel === null) return <PreparacaoNova estado={estado} onCriada={mudou} onErro={onErro} />
   if (editando) {
     const fechar = () => setEditando(false)
     return <PreparacaoEditar painel={painel} onSalvo={() => { fechar(); mudou() }} onCancelar={fechar} onErro={onErro} />
@@ -89,7 +119,7 @@ export default function Preparacao({ estado, onRodada, onTreinar, onMudou, onErr
       </div>
       {vista === 'geral' && (
         <PreparacaoGeral painel={painel} estado={estado} abrindoRodada={abrindoRodada} onRodada={comecarRodada}
-          onTreinar={onTreinar} onMudou={mudou} onErro={onErro} />
+          onTreinar={onTreinar} onMudou={mudou} onEncerrada={encerrada} onErro={onErro} />
       )}
       {vista === 'materiais' && <PreparacaoMateriais painel={painel} onMudou={mudou} onErro={onErro} />}
       {vista === 'simulado' && (

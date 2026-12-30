@@ -65,6 +65,16 @@ export function Contador({ novo, aprendendo, revisao, etapa }) {
   )
 }
 
+/** O que foi bem e o que melhorar, lado a lado; a lista vazia não aparece. */
+export function FortesEMelhorar({ fortes, melhorar, tituloFortes }) {
+  return (
+    <div className="sim-geral">
+      {fortes.length > 0 && <div className="bom"><h3>{tituloFortes}</h3><ul>{fortes.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+      {melhorar.length > 0 && <div className="melhorar"><h3>Para melhorar</h3><ul>{melhorar.map((p, i) => <li key={i}>{p}</li>)}</ul></div>}
+    </div>
+  )
+}
+
 /** Grupo de botões em que só um fica marcado (quantidade, nível, quando...). */
 export function Seg({ rotulo, opcoes, valor, onMudar }) {
   return (

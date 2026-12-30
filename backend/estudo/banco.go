@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS mensagem_cards (
 );
 
 -- Preparação para uma entrevista: uma ativa por vez. Os assuntos são tópicos comuns do caderno.
--- Também tem empresa (colunasNovas).
+-- Também tem empresa e analise (colunasNovas; analise.go).
 CREATE TABLE IF NOT EXISTS preparacoes (
     id              INTEGER PRIMARY KEY,
     vaga            TEXT NOT NULL,
@@ -223,6 +223,7 @@ var colunasNovas = []struct{ tabela, coluna, definicao string }{
 	{"cards", "ordem", "TEXT"},                            // embaralhar.go
 	{"cards", "entrevista", "INTEGER NOT NULL DEFAULT 0"}, // pergunta no estilo de entrevista
 	{"preparacoes", "empresa", "TEXT NOT NULL DEFAULT ''"},
+	{"preparacoes", "analise", "TEXT NOT NULL DEFAULT ''"}, // JSON da AnalisePreparacao; vazio se encerrada antes dela
 }
 
 // preparar cria as tabelas e confere que as chaves estrangeiras valem: as exclusões em cascata
