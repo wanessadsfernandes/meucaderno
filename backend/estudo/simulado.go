@@ -150,7 +150,6 @@ func lerSimulado(l linha) (*Simulado, error) {
 	return &s, nil
 }
 
-// ObterSimulado devolve ErrNaoEncontrado se o simulado não existe ou não é da preparação ativa.
 // MaxPerguntasJaFeitas limita quantas perguntas dos outros simulados vão para a entrevistadora.
 const MaxPerguntasJaFeitas = 60
 
@@ -178,6 +177,7 @@ func PerguntasJaFeitas(tx *sql.Tx, preparacaoID, exceto int64) ([]string, error)
 	return perguntas[:min(len(perguntas), MaxPerguntasJaFeitas)], linhas.Err()
 }
 
+// ObterSimulado devolve ErrNaoEncontrado se o simulado não existe ou não é da preparação ativa.
 func ObterSimulado(tx *sql.Tx, id int64) (*Simulado, error) {
 	s, err := lerSimulado(tx.QueryRow(selectSimulado+
 		" WHERE id = ? AND preparacao_id IN (SELECT id FROM preparacoes WHERE ativa = 1)", id))

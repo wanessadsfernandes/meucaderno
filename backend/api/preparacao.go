@@ -252,13 +252,6 @@ func (s *Servidor) incluirAssuntos(w http.ResponseWriter, r *http.Request) error
 	return ok(w, okTrue)
 }
 
-func (s *Servidor) encerrarPreparacao(w http.ResponseWriter, _ *http.Request) error {
-	if err := s.banco.Transacao(estudo.EncerrarPreparacao); err != nil {
-		return err
-	}
-	return ok(w, okTrue)
-}
-
 // ativa devolve a preparação ativa ou ErrNaoEncontrado.
 func ativa(tx *sql.Tx) (*estudo.Preparacao, error) {
 	p, err := estudo.PreparacaoAtiva(tx)

@@ -138,6 +138,13 @@ func (iaFalsa) FeedbackSimulado(_ context.Context, p ia.PedidoSimulado) (*ia.Ret
 	return &ia.RetornoSimulado{Geral: estudo.AvaliacaoGeral{Fortes: []string{"Clara"}, Melhorar: []string{"Dar exemplos"}}, Itens: itens}, nil
 }
 
+func (iaFalsa) AnalisePreparacao(_ context.Context, p ia.PedidoAnalise) (*estudo.SinteseAnalise, error) {
+	if p.DescricaoVaga == "falhe" {
+		return nil, &ia.Erro{Msg: "caiu"}
+	}
+	return &estudo.SinteseAnalise{Resumo: fmt.Sprintf("%d simulados na %s", len(p.Simulados), p.Numeros.Empresa)}, nil
+}
+
 func (iaFalsa) ResponderChat(_ context.Context, mensagens []ia.MensagemChat, _ *estudo.Card, escrever func(string)) error {
 	if mensagens[len(mensagens)-1].Texto == "falhe" {
 		escrever("Parcial")

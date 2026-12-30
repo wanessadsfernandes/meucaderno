@@ -27,6 +27,14 @@ export const SAUDACAO = { manha: 'Bom dia', tarde: 'Boa tarde', noite: 'Boa noit
 
 export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`
 
+// Faixas de acerto: as mesmas do backend (estudo.AcertoFraco) e a de "pronto".
+export const FAIXAS = [
+  { nome: 'Ainda não treinados', classe: 'novo', dica: 'sem respostas ainda', filtro: (a) => a.acerto == null },
+  { nome: 'Reforçar', classe: 'fraco', dica: 'menos de 60% de acerto', filtro: (a) => a.acerto != null && a.acerto < 60 },
+  { nome: 'Quase lá', classe: 'medio', dica: 'de 60% a 80%', filtro: (a) => a.acerto >= 60 && a.acerto < 80 },
+  { nome: 'Pronto', classe: 'forte', dica: '80% ou mais', filtro: (a) => a.acerto >= 80 },
+]
+
 const mesmoDia = (a, b) => a.toDateString() === b.toDateString()
 
 /** "Hoje", "Ontem" ou "segunda-feira, 30 de novembro" (com o ano, se não for o atual). */

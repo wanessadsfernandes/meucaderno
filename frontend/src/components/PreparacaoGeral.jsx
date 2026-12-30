@@ -1,17 +1,9 @@
 import { useState } from 'react'
 import { ArrowDown, ArrowUp, Play, RotateCcw, Zap } from 'lucide-react'
 import { api } from '../api'
-import { corDaArea, plural } from '../util'
+import { FAIXAS, corDaArea, plural } from '../util'
 import { Ilus, Nivel, Pontos } from './Pecas'
 import NovoAssunto from './NovoAssunto'
-
-// Faixas de acerto: as mesmas do backend (estudo.AcertoFraco) e a de "pronto".
-const FAIXAS = [
-  { nome: 'Ainda não treinados', classe: 'novo', dica: 'sem respostas ainda', filtro: (a) => a.acerto == null },
-  { nome: 'Reforçar', classe: 'fraco', dica: 'menos de 60% de acerto', filtro: (a) => a.acerto != null && a.acerto < 60 },
-  { nome: 'Quase lá', classe: 'medio', dica: 'de 60% a 80%', filtro: (a) => a.acerto >= 60 && a.acerto < 80 },
-  { nome: 'Pronto', classe: 'forte', dica: '80% ou mais', filtro: (a) => a.acerto >= 80 },
-]
 
 const rotuloDia = (dia, i) => (i === 0 ? 'hoje' : String(Number(dia.slice(8))))
 
@@ -36,8 +28,9 @@ function descricaoDaRodada({ rodada_aberta: aberta, rodada, assuntos }, preparan
 }
 
 /** Visão geral da preparação: prontidão, a próxima rodada, os assuntos por faixa e a agenda até a data. */
-export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodada, onTreinar, onMudou, onErro }) {
+export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodada, onTreinar, onMudou, onEncerrada, onErro }) {
   const [incluindo, setIncluindo] = useState(false)
+  const [encerrando, setEncerrando] = useState(false)
   const maxAgenda = Math.max(1, ...painel.agenda.map((d) => d.cards))
   const preparando = painel.assuntos.some((a) => a.preparando)
   const aberta = painel.rodada_aberta // começada e não terminada: só ela pode continuar
@@ -55,12 +48,13 @@ export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodad
   }
 
   async function encerrar() {
-    if (!window.confirm('Encerrar a preparação? Os cards continuam no caderno, na revisão normal.')) return
+    if (!window.confirm('Encerrar a preparação? A IA escreve uma análise geral de tudo o que você treinou. Os cards continuam no caderno, na revisão normal.')) return
+    setEncerrando(true)
     try {
-      await api.encerrarPreparacao()
-      onMudou()
+      onEncerrada(await api.encerrarPreparacao())
     } catch (e) {
       onErro(e.message)
+      setEncerrando(false)
     }
   }
 
@@ -163,7 +157,10 @@ export default function PreparacaoGeral({ painel, estado, abrindoRodada, onRodad
         </section>
       )}
 
-      <p className="prep-encerrar"><button className="link perigo" onClick={encerrar}>Encerrar a preparação</button> Os cards continuam no caderno, na revisão normal.</p>
+      <p className="prep-encerrar" role="status">
+        {encerrando ? <><Pontos />Escrevendo a análise da preparação…</>
+          : <><button className="link perigo" onClick={encerrar}>Encerrar a preparação</button> Os cards continuam no caderno, na revisão normal.</>}
+      </p>
     </>
   )
 }

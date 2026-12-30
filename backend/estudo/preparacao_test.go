@@ -257,7 +257,11 @@ func TestPreparacao(t *testing.T) {
 		}
 
 		// Encerrada, os cards novos voltam para a revisão do dia (dentro do limite).
-		if err := EncerrarPreparacao(tx); err != nil {
+		foto, _, err := FotoDaPreparacao(tx)
+		if err != nil {
+			return err
+		}
+		if err := EncerrarPreparacao(tx, painel.ID, foto); err != nil {
 			return err
 		}
 		if dia, err = b.MontarSessao(tx, 0); err != nil {
